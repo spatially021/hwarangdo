@@ -121,6 +121,7 @@ struct LoweredValue {
 struct LoweredPlace {
   llvm::Value *dst = nullptr;
   TypeSymbol *type = nullptr;
+  bool isSuper = false;
 };
 
 struct MethodContext {

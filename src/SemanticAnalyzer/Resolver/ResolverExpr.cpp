@@ -12,6 +12,7 @@
 #include "hrd/SourceSpan.h"
 #include "hrd/Token.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include "hrd/util/Helper.h"
 #include "hrd/util/TypeResolver.h"
@@ -246,7 +247,6 @@ void Resolver::visit(MemberExpr *expr) {
   if (auto obj = dyn_cast<ObjectType>(symbol)) {
     for (auto *type = obj; type != nullptr; type = type->base) {
       auto it = type->memberScope->value.find(expr->member);
-
       if (it != type->memberScope->value.end()) {
         member = it->second.get();
         break;
@@ -342,8 +342,10 @@ void Resolver::visit(MemberExpr *expr) {
   expr->resolved = member;
   if (auto *gen = dyn_cast<GenericSymbol>(symbol)) {
     GenericSubstitution substitution = makeGenericSubstitution(gen);
-    expr->resolvedType =
+    auto substitutedType =
         substituteGenericType(member->typeSymbol, substitution);
+
+    expr->resolvedType = substitutedType;
 
   } else {
     expr->resolvedType = member->typeSymbol;

@@ -51,6 +51,21 @@ void llvmCodegen::generateEntryMain(MainSymbol *mainType) {
   llvm::Type *mainLlvmTy = getLayoutType(mainType);
   llvm::Value *mainObj = builder.CreateAlloca(mainLlvmTy);
 
+  // zero init이 필요하면 먼저
+  // memset(mainObj, 0, ...)
+
+  // Main vptr 초기화
+  auto *vtable = getOrCreateVTable(mainType);
+
+  auto *vptrAddr = builder.CreateStructGEP(mainLlvmTy, mainObj, 0, "vptr.addr");
+
+  auto *zero = builder.getInt32(0);
+
+  auto *vtablePtr = builder.CreateInBoundsGEP(vtable->getValueType(), vtable,
+                                              {zero, zero}, "vtable.ptr");
+
+  builder.CreateStore(vtablePtr, vptrAddr);
+
   auto init = getMainMethod("init");
   auto mainMethod = getMainMethod("update");
   llvm::Function *mainUpdate = nullptr;

@@ -15,6 +15,10 @@
 void ImportedSymbolBuilder::resolveMethod(MethodMeta &ref, TypeSymbol *owner) {
   auto *symbol = getMethod(owner, ref);
 
+  if (symbol->params.size() != ref.params.size()) {
+    Error::internal("imported method parameter count mismatch");
+  }
+
   for (size_t i = 0; i < symbol->params.size(); ++i) {
     if (!ref.params[i].defaultValue.has_value()) {
       continue;
@@ -29,17 +33,7 @@ void ImportedSymbolBuilder::resolveMethod(MethodMeta &ref, TypeSymbol *owner) {
       Error::internal("failed to resolve default value");
     }
 
-    if (auto *call = dynamic_cast<CallExpr *>(result.get())) {
-      pSymbol->defaultValue = call;
-      continue;
-    }
-
-    if (auto *lit = dynamic_cast<LiteralExpr *>(result.get())) {
-      pSymbol->defaultValue = lit;
-      continue;
-    }
-
-    Error::internal("failed to resolve default value");
+    pSymbol->defaultValue = result.get();
   }
 }
 
@@ -97,6 +91,48 @@ Expr::Ptr ImportedSymbolBuilder::resolveDefault(DefaultValueMeta &ref,
     ast.push_back(call);
 
     return call;
+  }
+
+  if (ref.kind == DefaultValueKind::Unary) {
+    if (ref.args.size() != 1) {
+      Error::internal("unary default value must have one operand");
+    }
+
+    auto operand = resolveDefault(ref.args.front(), method);
+
+    Token op;
+    op.text = ref.unaryOp;
+
+    if (ref.unaryOp == "+") {
+      op.kind = TKind::PLUS;
+    } else if (ref.unaryOp == "-") {
+      op.kind = TKind::MINUS;
+    } else if (ref.unaryOp == "!") {
+      op.kind = TKind::BANG;
+    } else {
+      Error::internal("illegal unary operator");
+    }
+
+    auto unary = make_shared<UnaryExpr>(SourceSpan(), op, operand);
+    unary->resolvedType = getOrCreateTypeRef(ref.resolvedType, method);
+
+    if (op.kind == TKind::PLUS) {
+      unary->op = Operator::PLUS;
+    } else if (op.kind == TKind::MINUS) {
+      unary->op = Operator::MINUS;
+    } else if (op.kind == TKind::BANG) {
+      if (isa<BoolType>(unary->resolvedType)) {
+        unary->op = Operator::L_NOT;
+      } else if (isa<IntType>(unary->resolvedType)) {
+        unary->op = Operator::B_NOT;
+      } else {
+        Error::internal("invalid imported unary type");
+      }
+    }
+
+    ast.push_back(unary);
+
+    return unary;
   }
 
   Error::internal("unknown DefaultValueKind");

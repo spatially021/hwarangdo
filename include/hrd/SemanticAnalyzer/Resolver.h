@@ -19,10 +19,8 @@
 #include "hrd/diagnostic/DiagnosticEngine.h"
 #include "hrd/enums/Argument.h"
 #include "hrd/enums/Casting.h"
-#include "hrd/util/Error.h"
 #include "hrd/util/TypeResolver.h"
 #include <cassert>
-#include <cstddef>
 #include <vector>
 
 class SymbolTable;
@@ -63,6 +61,7 @@ private:
   void resolveInit(CallExpr *expr);
   void resolveCasePayload(CallExpr *expr);
   void ResolveStaticMethod(CallExpr *expr, TypeSymbol *scope);
+  void resolveSuperInit(CallExpr *expr);
   ArgMatchKind matchArgument(Expr *arg, TypeSymbol *param,
                              bool hasInit = false);
   int rankOf(const ArgMatchKind &kind);
@@ -101,80 +100,6 @@ private:
 
   void inferencePrim(TypeNode *decl, TypeSymbol *expr);
   void convertLit(LiteralExpr *lit, TypeNode *type);
-  inline bool isValidUnicodeScalar(uint32_t cp) {
-    if (cp > 0x10FFFF)
-      return false;
-    if (cp >= 0xD800 && cp <= 0xDFFF)
-      return false;
-    return true;
-  }
-
-  inline int classifyCharWidth(uint32_t cp) {
-    if (!isValidUnicodeScalar(cp))
-      return 0;
-    if (cp <= 0xFF)
-      return 8;
-    if (cp <= 0xFFFF)
-      return 16;
-    return 32;
-  }
-
-  inline int classifyStringWidth(const vector<uint32_t> &cps) {
-    uint32_t maxCp = 0;
-    for (auto cp : cps) {
-      if (!isValidUnicodeScalar(cp))
-        return 0;
-      if (cp > maxCp)
-        maxCp = cp;
-    }
-
-    if (maxCp <= 0xFF)
-      return 8;
-    if (maxCp <= 0xFFFF)
-      return 16;
-    return 32;
-  }
-
-  static bool isHexDigit(char c) {
-    return std::isdigit(static_cast<unsigned char>(c)) ||
-           (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-  }
-
-  static uint32_t hexValue(char c) {
-    if (c >= '0' && c <= '9')
-      return static_cast<uint32_t>(c - '0');
-    if (c >= 'a' && c <= 'f')
-      return static_cast<uint32_t>(10 + (c - 'a'));
-    if (c >= 'A' && c <= 'F')
-      return static_cast<uint32_t>(10 + (c - 'A'));
-
-    Error::internal("invalid hex digit");
-  }
-
-  static uint32_t parseHex(const std::string &s, size_t start, size_t count) {
-    uint32_t value = 0;
-    for (size_t i = 0; i < count; ++i) {
-      char c = s[start + i];
-      if (!isHexDigit(c)) {
-        Error::internal("invalid hex digit in unicode escape");
-      }
-      value = (value << 4) | hexValue(c);
-    }
-    return value;
-  }
-
-  // token.text 기준:
-  // "a"
-  // "\\n"
-  // "\\uAC00"
-  // "\\U0001F600"
-  uint32_t decodeCharLiteral(const SourceSpan &token, str s);
-  uint32_t decodeOneUtf8CodePoint(const SourceSpan &token, str s, size_t &i);
-
-  bool fitsFloatRange(const llvm::APFloat &base, const llvm::fltSemantics &sem);
-  llvm::APFloat convertFloatTo(const llvm::APFloat &base,
-                               const llvm::fltSemantics &sem);
-
   inline bool canPlaceView(Expr::Ptr expr) {
     if (expr->kind == NKind::SPAWN_EXPR || expr->kind == NKind::ASSIGN_EXPR) {
       return false;
@@ -233,4 +158,7 @@ private:
   void checkSwitchValue(CaseAble *expr, SourceSpan &span);
 
   EnumType *getEnumType(TypeSymbol *type);
+
+  vector<MethodSymbol *> *findInheritedMethod(ObjectType *base,
+                                              const string &name);
 };

@@ -7,6 +7,7 @@
 #include "hrd/SemanticAnalyzer/Scope.h"
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/compiler/CompilerContexts.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include <memory>
 #include <utility>

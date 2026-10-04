@@ -83,7 +83,7 @@ private:
   // 함수 및 블록
   Stmt::Ptr expressionStmt();
   Stmt::Ptr declStmt();
-  Stmt::Ptr blockStmt();
+  shared_ptr<BlockStmt> blockStmt();
   Stmt::Ptr bodyStmt();
   Stmt::Ptr ifStmt();
   Stmt::Ptr forStmt();

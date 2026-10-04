@@ -7,6 +7,7 @@
 #include "hrd/SemanticAnalyzer/symbol/MethodSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/compiler/CompilerContexts.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Guard.h"
 #include <memory>
 
@@ -151,3 +152,17 @@ void Builder::visit(EmptyStmt *) {}
 
 void Builder::visit(TypeNode *) {}
 void Builder::visit(ASTNode *) {}
+
+void Builder::linkRoot(bool isCompile) {
+  if (table.main == nullptr && !isCompile) {
+    auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S122);
+    dia.labels = {
+        {SourceSpan(), "main declaration was not found", true},
+    };
+    dia.helps = {
+        "declare exactly one Main class",
+    };
+    engine.emit(dia);
+    recover.recover();
+  }
+}

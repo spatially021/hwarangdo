@@ -252,12 +252,10 @@ void llvmCodegen::lowerStructAssign(TypeSymbol *ty, llvm::Value *dst,
   for (auto *field : obj->fields) {
 
     auto *fieldTy = resolveType(field->typeSymbol, ctx);
+    auto index = getFieldIndex(objectType, field);
+    auto *dstField = builder.CreateStructGEP(layoutTy, dst, index, field->name);
 
-    auto *dstField =
-        builder.CreateStructGEP(layoutTy, dst, field->index, field->name);
-
-    auto *srcField =
-        builder.CreateStructGEP(layoutTy, src, field->index, field->name);
+    auto *srcField = builder.CreateStructGEP(layoutTy, src, index, field->name);
 
     LoweredValue fieldRhs;
 

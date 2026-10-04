@@ -70,6 +70,7 @@ private:
   void addMethodEntryState(HIRMethodDecl *method, InitState &state);
 
   void prepareImportedSummary();
+  void requireBaseFields(HIRMethodDecl *method);
 
 private:
   HIRProgram *program = nullptr;
@@ -97,6 +98,7 @@ private:
   bool ensureInitSummary(MethodSymbol *method);
   HIRTypeDecl *findTypeDecl(TypeSymbol *type);
   bool ensureTypeSummary(TypeSymbol *type);
-
+  FieldSet getDefaultInitFields(HIRTypeDecl *type);
+  FieldSet getBaseDefaultInitFields(ObjectType *type);
   std::unordered_set<TypeSymbol *> typeSummaryInProgress;
 };

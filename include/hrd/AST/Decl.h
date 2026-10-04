@@ -3,8 +3,10 @@
 #include "hrd/AST/ASTNode.h"
 #include "hrd/AST/DeclContext.h"
 #include "hrd/AST/DeclPrefix.h"
+#include "hrd/AST/Stmt.h"
 #include "hrd/AST/Visitor.h"
 #include "hrd/Inputs.h"
+#include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SourceSpan.h"
 #include "hrd/Token.h"
 #include "hrd/enums/AccessModifier.h"
@@ -12,7 +14,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -137,13 +138,13 @@ class FuncDecl : public Decl {
 public:
   vector<shared_ptr<Param>> params; // 이름 포함된 파라미터
   TypeNode::Ptr returnType;         // 반환 타입 (void면 BuiltinTypeNode void)
-  StmtPtr body;
+  shared_ptr<BlockStmt> body;
   DeclPrefix prefix;
   vector<GenericParamDecl> genericParams;
 
   FuncDecl(SourceSpan t, const string &n, vector<shared_ptr<Param>> p,
-           TypeNode::Ptr ret, vector<GenericParamDecl> g, StmtPtr b,
-           DeclPrefix pre)
+           TypeNode::Ptr ret, vector<GenericParamDecl> g,
+           shared_ptr<BlockStmt> b, DeclPrefix pre)
       : Decl(NKind::FUNC_DECL, t, n, pre.modi), params(std::move(p)),
         returnType(std::move(ret)), body(std::move(b)), prefix(pre),
         genericParams(std::move(g)) {
@@ -156,7 +157,8 @@ public:
 
 protected:
   FuncDecl(SourceSpan t, const string &n, vector<shared_ptr<Param>> p,
-           TypeNode::Ptr ret, StmtPtr b, AModifier modi = AModifier::PUBLIC)
+           TypeNode::Ptr ret, shared_ptr<BlockStmt> b,
+           AModifier modi = AModifier::PUBLIC)
       : Decl(NKind::FUNC_DECL, t, n, modi), params(std::move(p)),
         returnType(std::move(ret)), body(std::move(b)) {
     aModifier = modi;
@@ -301,7 +303,8 @@ public:
 // 일반 FuncDecl과 동일한 처리 흐름을 따르되 이름이 고정된다.
 class InitDecl : public FuncDecl {
 public:
-  InitDecl(SourceSpan t, vector<shared_ptr<Param>> p, StmtPtr b, bool o = false)
+  InitDecl(SourceSpan t, vector<shared_ptr<Param>> p, shared_ptr<BlockStmt> b,
+           bool o = false)
       : FuncDecl(t, "init", p, nullptr, b) {
     prefix.isOverride = o;
   }
@@ -310,7 +313,7 @@ public:
 
 class OnDestroyDecl : public FuncDecl {
 public:
-  OnDestroyDecl(SourceSpan t, StmtPtr b)
+  OnDestroyDecl(SourceSpan t, shared_ptr<BlockStmt> b)
       : FuncDecl(t, "onDestroy", vector<shared_ptr<Param>>(), nullptr, b) {}
   void accept(ASTVisitor *visitor) override { visitor->visit(this); }
 };

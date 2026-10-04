@@ -3516,10 +3516,26 @@ Container<int>::convert<string> != Container<float>::convert<string>
 * 메서드 partial specialization
 * const generic parameter
 * 런타임 generic dispatch
+* 제너릭 메서드 상속
 
 제너릭 constraint는 제너릭 타입과 동일하게 별도 명세에서 정의한다.
 
 제너릭 메서드는 정적 타입 기능이며, 모든 타입 인자는 컴파일 타임에 결정되어야 한다.
+
+제너릭 메서드는 상속 대상이 아니다.
+
+부모 class에 선언된 제너릭 메서드는 자식 class로 상속되지 않으며, `override`를 통해 재정의할 수 없다.
+
+따라서 제너릭 메서드는 virtual dispatch 대상이 아니며, 구체화된 제너릭 메서드 인스턴스는 컴파일 타임에 결정된 메서드를 직접 호출한다.
+
+
+
+제너릭 constraint는 제너릭 타입과 동일하게 별도 명세에서 정의한다.
+
+
+
+제너릭 메서드는 정적 타입 기능이며, 모든 타입 인자는 컴파일 타임에 결정되어야 한다.
+
 
 ## 15.16 현재 지원하지 않는 제너릭 기능
 
@@ -3661,3 +3677,55 @@ Result<int, Error> result;
 * `impl Vec<T>`에 정의된 메서드는 모든 `Vec<T>` 타입 인스턴스에 공통으로 적용된다.
 * 특정 타입 인자에 대한 specialization과 partial specialization은 지원하지 않는다.
 * const generic과 generic constraint는 현재 지원하지 않는다.
+
+## 15.19 제너릭 상속
+
+### 개요
+
+화랑도는 제너릭 타입 간 상속을 지원한다. 단, 상속 관계에서 부분적으로만
+결정된 제너릭 타입(partial generic specialization)은 허용하지 않는다.
+
+지원 범위는 다음 두 가지다.
+
+-   완전 구체화된 제너릭 타입 상속
+-   제너릭 파라미터를 그대로 전달하는 제너릭 타입 상속
+
+### 허용되는 형태
+
+#### 1. 완전 구체화 타입 상속
+
+``` hgm
+class PositionComponent extends Component<Vec3>
+```
+
+부모 타입의 모든 제너릭 인자가 결정된 경우 허용한다.
+
+#### 2. 제너릭 파라미터 전달 상속
+
+``` hgm
+class Child<T> extends Parent<T>
+```
+
+자식의 제너릭 파라미터를 부모의 제너릭 인자로 그대로 전달하는 형태를
+허용한다.
+
+다중 제너릭에서도 동일한 규칙을 적용한다.
+
+``` hgm
+class Parent<A, B>
+
+class Child<A, B, C> extends Parent<A, B>
+```
+
+이 경우 부모의 제너릭 인자는 자식 제너릭 인자의 앞부분(prefix)과
+대응한다.
+
+### 금지되는 형태
+
+#### 부분 구체화
+
+``` hgm
+class Child<T> extends Parent<int, T>
+```
+
+부모 제너릭 일부만 고정하는 형태는 허용하지 않는다.

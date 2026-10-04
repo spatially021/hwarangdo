@@ -414,6 +414,21 @@ void MetaWriter::writeDefaultValue(const DefaultValueMeta &value) {
 
     stream() << ')';
     return;
+
+  case DefaultValueKind::Unary:
+    if (value.unaryOp.empty()) {
+      Error::internal("unary default value has no operator");
+    }
+    if (value.args.size() != 1) {
+      Error::internal("unary default value must have exactly one operand");
+    }
+
+    // Metadata keeps unary operators explicit instead of folding them into
+    // literals. Example: i32: unary("-", i32: 3)
+    stream() << "unary(\"" << value.unaryOp << "\", ";
+    writeDefaultValue(value.args.front());
+    stream() << ')';
+    return;
   }
 
   Error::internal("unknown DefaultValueKind");

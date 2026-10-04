@@ -3,12 +3,14 @@
 #include "hrd/AST/Program.h"
 #include "hrd/Recover/SementicRecover.h"
 #include "hrd/SemanticAnalyzer/Builder.h"
+#include "hrd/SemanticAnalyzer/DispatchLayoutBuilder.h"
 #include "hrd/SemanticAnalyzer/Linker.h"
 #include "hrd/SemanticAnalyzer/Module.h"
 #include "hrd/SemanticAnalyzer/SymbolTable/SymbolTable.h"
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/compiler/CompilerContexts.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 
 #include <cassert>
 #include <memory>
@@ -258,4 +260,9 @@ void SemanticAnalyzer::fieldIndexing(TypeSymbol *type) {
   }
 
   layoutState[type] = LayoutState::Done;
+}
+
+void SemanticAnalyzer::BuildVtable() {
+  DispatchLayoutBuilder builder = DispatchLayoutBuilder();
+  builder.run(table.registry);
 }

@@ -1,7 +1,9 @@
 #include "hrd/AST/Expr.h"
+#include "hrd/SemanticAnalyzer/LiteralUtil.h"
 #include "hrd/SemanticAnalyzer/ResolvedLit.h"
 #include "hrd/SemanticAnalyzer/Resolver.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
@@ -12,30 +14,6 @@
 const string max32 = "2147483647";
 const string max64 = "9223372036854775807";
 const string max128 = "170141183460469231731687303715884105727";
-
-bool Resolver::fitsFloatRange(const llvm::APFloat &base,
-                              const llvm::fltSemantics &sem) {
-  llvm::APFloat temp = base;
-  bool losesInfo = false;
-  auto status =
-      temp.convert(sem, llvm::APFloat::rmNearestTiesToEven, &losesInfo);
-
-  return (status & llvm::APFloat::opOverflow) == 0;
-}
-
-llvm::APFloat Resolver::convertFloatTo(const llvm::APFloat &base,
-                                       const llvm::fltSemantics &sem) {
-  llvm::APFloat temp = base;
-  bool losesInfo = false;
-  auto status =
-      temp.convert(sem, llvm::APFloat::rmNearestTiesToEven, &losesInfo);
-
-  if (status & llvm::APFloat::opOverflow) {
-    llvm_unreachable("convertFloatTo called with overflowing target semantics");
-  }
-
-  return temp;
-}
 
 ResolvedLit Resolver::resolveLitFloat(LiteralExpr *expr) {
   std::string s = expr->value;
@@ -76,13 +54,14 @@ ResolvedLit Resolver::resolveLitFloat(LiteralExpr *expr) {
   };
 
   for (const auto &cand : candidates) {
-    if (!fitsFloatRange(base, cand.sem)) {
+    if (!LiteralUtil::fitsFloatRange(base, cand.sem)) {
       continue;
     }
 
     ResolvedLit resolvedLit;
     resolvedLit.type = table.getType(cand.name);
-    resolvedLit.value = FloatPayload(convertFloatTo(base, cand.sem));
+    resolvedLit.value =
+        FloatPayload(LiteralUtil::convertFloatTo(base, cand.sem));
     return resolvedLit;
   }
 

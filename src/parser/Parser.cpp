@@ -6,6 +6,7 @@
 #include "hrd/Recover/ParserRecover.h"
 #include "hrd/Token.h"
 #include "hrd/compiler/CompilerContexts.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include <memory>
 
@@ -49,7 +50,7 @@ Decl::Ptr Parser::declaration(DeclContext context) {
       recover.recover();
     }
     endImport = true;
-    if (context != DeclContext::CLASSBODY) {
+    if (context != DeclContext::CLASSBODY && context != DeclContext::IMPLBODY) {
       auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_P001);
       dia.labels = {
           {peek().span, "only fields may have an access modifier", true},

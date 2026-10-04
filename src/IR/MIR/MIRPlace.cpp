@@ -32,7 +32,7 @@ unique_ptr<MIRLocalPlace> MIRBuilder::lowerLocal(HIRLocalPlaceExpr *expr) {
 }
 
 unique_ptr<MIRParamPlace> MIRBuilder::lowerParam(HIRParamPlaceExpr *expr) {
-  return make_unique<MIRParamPlace>(expr->param->symbol);
+  return make_unique<MIRParamPlace>(expr->param->symbol, false);
 }
 
 unique_ptr<MIRArrayAccessPlace>
@@ -53,11 +53,13 @@ unique_ptr<MIRFieldPlace> MIRBuilder::lowerField(HIRFieldPlaceExpr *expr) {
 }
 
 unique_ptr<MIRPlace> MIRBuilder::lowerReceiverToPlace(HIRExpr *receiver) {
-  if (dynamic_cast<HIRSelfExpr *>(receiver)) {
+  if (auto se = dynamic_cast<HIRSelfExpr *>(receiver)) {
     if (currentFunc->symbol == nullptr) {
-      return make_unique<MIRParamPlace>(nullptr);
+      return make_unique<MIRParamPlace>(nullptr,
+                                        se->selfKind == HIRSelfKind::Super);
     }
-    return make_unique<MIRParamPlace>(currentFunc->symbol->selfReceiver);
+    return make_unique<MIRParamPlace>(currentFunc->symbol->selfReceiver,
+                                      se->selfKind == HIRSelfKind::Super);
   }
 
   if (dynamic_cast<HIRRootExpr *>(receiver)) {

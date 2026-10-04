@@ -5,6 +5,7 @@
 #include "hrd/Token.h"
 #include "hrd/compiler/CompilerContexts.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include <cctype>
 #include <sys/types.h>

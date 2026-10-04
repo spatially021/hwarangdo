@@ -1,9 +1,55 @@
 #include "hrd/IR/llvmIR/CodegenStructs.h"
 #include "hrd/IR/llvmIR/llvmCodegen.h"
+#include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/util/Error.h"
 #include <cstddef>
 #include <iostream>
 #include <vector>
+
+void llvmCodegen::buildGenericSubstitution(
+    GenericSymbol *generic,
+    std::unordered_map<GenericParamSymbol *, TypeSymbol *> &substitution) {
+
+  auto *origin = generic->origin;
+  auto &params = origin->getGenericParams();
+
+  if (params.size() != generic->args.size()) {
+    Error::internal("generic argument count mismatch: " + generic->name);
+  }
+
+  // F.T -> int
+  for (size_t i = 0; i < params.size(); ++i) {
+    substitution.emplace(params[i], generic->args[i]);
+  }
+
+  auto *obj = dynamic_cast<ObjectType *>(origin);
+
+  if (obj == nullptr) {
+    return;
+  }
+
+  /*
+   * 각 inheritance edge의 generic mapping을 아래에서 위로 합성한다.
+   *
+   * F<T> extends E<T>
+   * E<T> extends D<T>
+   *
+   * F.T -> int
+   * E.T -> F.T -> int
+   * D.T -> E.T -> int
+   */
+  for (auto *current = obj; current != nullptr; current = current->base) {
+    for (auto &[baseParam, derivedType] : current->genericParamMap) {
+      auto *resolved = resolveGenericType(derivedType, substitution);
+
+      auto [it, inserted] = substitution.emplace(baseParam, resolved);
+
+      if (!inserted) {
+        it->second = resolved;
+      }
+    }
+  }
+}
 
 llvm::Type *llvmCodegen::getOrCreateGeneric(GenericSymbol *symbol) {
   llvm::IRBuilderBase::InsertPointGuard insertPointGuard(builder);
@@ -32,22 +78,17 @@ llvm::Type *llvmCodegen::getOrCreateGeneric(GenericSymbol *symbol) {
   }
 
   unordered_map<GenericParamSymbol *, TypeSymbol *> substitution;
+  buildGenericSubstitution(symbol, substitution);
   auto *origin = symbol->origin;
-  auto &genericParams = origin->getGenericParams();
-  if (genericParams.size() != symbol->args.size()) {
-    Error::internal("generic argument count mismatch: " + symbol->name);
-  }
-
-  for (size_t i = 0; i < symbol->args.size(); ++i) {
-    substitution.emplace(genericParams[i], symbol->args[i]);
-  }
 
   if (auto *obj = dynamic_cast<ObjectType *>(origin)) {
     vector<llvm::Type *> fields;
     fields.reserve(obj->fields.size());
-
-    for (auto *field : obj->fields) {
-      auto *resolved = resolveGenericType(field->typeSymbol, substitution);
+    if (isClass(obj)) {
+      fields.push_back(builder.getPtrTy());
+    }
+    for (auto field : obj->layoutFields) {
+      auto *resolved = resolveGenericType(field.type, substitution);
 
       fields.push_back(getFieldType(resolved));
     }
@@ -230,6 +271,9 @@ llvm::Type *llvmCodegen::getOrCreateGeneric(GenericSymbol *symbol) {
 TypeSymbol *llvmCodegen::resolveGenericType(
     TypeSymbol *type,
     unordered_map<GenericParamSymbol *, TypeSymbol *> &substitution) {
+  if (type == nullptr) {
+    Error::internal("type is nullptr");
+  }
 
   if (auto *param = dynamic_cast<GenericParamSymbol *>(type)) {
     auto it = substitution.find(param);
@@ -328,10 +372,6 @@ TypeSymbol *llvmCodegen::resolveMemberType(TypeSymbol *type,
     Error::internal("generic param/arg size mismatch");
   }
 
-  for (size_t i = 0; i < params.size(); ++i) {
-    auto *arg = resolveType(args[i], ctx);
-    substitution.emplace(params[i], arg);
-  }
-
+  buildGenericSubstitution(generic, substitution);
   return resolveGenericType(type, substitution);
 }

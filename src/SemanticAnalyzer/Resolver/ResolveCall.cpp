@@ -9,6 +9,7 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/SourceSpan.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include "hrd/util/Helper.h"
 #include <cstddef>
@@ -83,7 +84,7 @@ Resolver::substituteGenericType(TypeSymbol *type,
 GenericSubstitution Resolver::makeGenericSubstitution(GenericSymbol *generic) {
   GenericSubstitution substitution;
 
-  if (generic == nullptr) {
+  if (!generic) {
     return substitution;
   }
 
@@ -94,8 +95,23 @@ GenericSubstitution Resolver::makeGenericSubstitution(GenericSymbol *generic) {
     Error::internal("generic argument count mismatch: " + generic->name);
   }
 
+  // E.T -> int
   for (size_t i = 0; i < params.size(); ++i) {
     substitution.emplace(params[i], generic->args[i]);
+  }
+
+  if (auto *obj = dyn_cast<ObjectType>(origin)) {
+    for (auto *current = obj; current != nullptr; current = current->base) {
+      for (auto &[baseParam, derivedType] : current->genericParamMap) {
+        auto *resolved = substituteGenericType(derivedType, substitution);
+
+        auto [it, inserted] = substitution.emplace(baseParam, resolved);
+
+        if (!inserted) {
+          it->second = resolved;
+        }
+      }
+    }
   }
 
   return substitution;
@@ -154,7 +170,7 @@ Resolver::resolveMethodOverload(CallExpr *expr,
       },
 
       [](MethodSymbol *m, size_t i) {
-        return get_if<std::monostate>(&m->params[i]->defaultValue) == nullptr;
+        return m->params[i]->defaultValue != nullptr;
       },
 
       "no matching method found", "ambiguous method call");
@@ -342,7 +358,13 @@ void Resolver::resolveInit(CallExpr *expr) {
 
   if (bucket.empty()) {
     if (args.empty()) {
-      expr->resolvedType = type;
+      if (expr->resolvedGenericParams.empty()) {
+        expr->resolvedType = type;
+      } else {
+        expr->resolvedType = table.registry.getOrCreateGeneric(
+            type, expr->resolvedGenericParams);
+        expr->resolvedGenericParams.clear();
+      }
       return;
     }
     auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S021);
@@ -367,7 +389,9 @@ void Resolver::resolveInit(CallExpr *expr) {
   for (size_t i = 0; i < best->params.size(); ++i) {
     if (auto value =
             dynamic_cast<DefaultValueExpr *>(expr->arguments[i].get())) {
-      value->resolved = best->params[i]->defaultValue;
+
+      value->resolved =
+          Helper::resolveDefaultExpr(best->params[i]->defaultValue);
     }
   }
 
@@ -535,7 +559,8 @@ void Resolver::resolveCall(CallExpr *expr, TypeSymbol *scope, bool isImplict) {
   for (size_t i = 0; i < best->params.size(); ++i) {
     if (auto value =
             dynamic_cast<DefaultValueExpr *>(expr->arguments[i].get())) {
-      value->resolved = best->params[i]->defaultValue;
+      value->resolved =
+          Helper::resolveDefaultExpr(best->params[i]->defaultValue);
     }
   }
 
@@ -601,6 +626,9 @@ ArgMatchKind Resolver::matchArgument(Expr *arg, TypeSymbol *param,
     }
 
     return ArgMatchKind::Invalid;
+  }
+  if (auto unary = dynamic_cast<UnaryExpr *>(arg)) {
+    return matchArgument(unary->right.get(), param, hasInit);
   }
 
   return matchType(arg->resolvedType, param);
@@ -714,7 +742,8 @@ void Resolver::ResolveStaticMethod(CallExpr *expr, TypeSymbol *scope) {
   for (size_t i = 0; i < best->params.size(); ++i) {
     if (auto value =
             dynamic_cast<DefaultValueExpr *>(expr->arguments[i].get())) {
-      value->resolved = best->params[i]->defaultValue;
+      value->resolved =
+          Helper::resolveDefaultExpr(best->params[i]->defaultValue);
     }
   }
 
@@ -750,8 +779,9 @@ void Resolver::visit(CallExpr *expr) {
       return;
     }
 
-    auto it = currentType->methodMap.find(expr->methodName);
-    if (it != currentType->methodMap.end()) {
+    auto result = getMethodBucket(expr->methodName, currentType, false);
+
+    if (result.kind != NotFound) {
       expr->callType = CallExpr::CallType::FUNC_CALL;
       resolveCall(expr, currentType, true);
       return;
@@ -842,6 +872,28 @@ void Resolver::visit(CallExpr *expr) {
       }
     }
 
+    if (expr->methodName == "init") {
+      if (dynamic_cast<SuperExpr *>(expr->receiver.get())) {
+        expr->callType = CallExpr::CallType::SUPER_INIT_CALL;
+        resolveSuperInit(expr);
+        return;
+      } else {
+
+        auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_P022);
+        dia.labels = {
+            {expr->span, "init can only be called through 'super'", true},
+        };
+        dia.notes = {
+            "init methods are invoked only as part of instance construction",
+        };
+        dia.helps = {
+            "construct the type instead of calling its init method directly",
+        };
+        recover.recover();
+        return;
+      }
+    }
+
     expr->callType = CallExpr::CallType::FUNC_CALL;
     resolveCall(expr, ownerType);
     return;
@@ -853,30 +905,174 @@ void Resolver::visit(CallExpr *expr) {
 MethodBucket Resolver::getMethodBucket(str name, TypeSymbol *scope,
                                        bool isStatic) {
 
-  if (auto obj = dyn_cast<ObjectType>(scope)) {
-    auto sIt = obj->staticMethodMap.find(name);
-    auto iIt = scope->methodMap.find(name);
-    if (isStatic) {
-      if (sIt != obj->staticMethodMap.end()) {
-        return {&sIt->second, None};
+  if (auto gen = dyn_cast<GenericSymbol>(scope)) {
+    scope = gen->origin;
+  }
+
+  auto *obj = dyn_cast<ObjectType>(scope);
+  if (obj == nullptr) {
+    return {nullptr, NotFound};
+  }
+
+  /*
+   * 일반 상속 메서드는 이미 methodMap에 반영되어 있지만
+   * generic declaration은 specialization 전까지 원본 선언을 유지하므로
+   * 부모 체인에서 찾아 현재 overload bucket에 추가한다.
+   */
+  std::vector<MethodSymbol *> inheritedGenericMethods;
+
+  for (auto *base = obj->base; base != nullptr; base = base->base) {
+    auto it = base->methodMap.find(name);
+
+    if (it == base->methodMap.end()) {
+      continue;
+    }
+
+    for (auto *method : it->second) {
+      if (!method->isGenericDecl) {
+        continue;
       }
-      if (iIt != obj->methodMap.end()) {
-        return {&iIt->second, InstanceMethodAsStatic};
+
+      bool duplicated = false;
+
+      /*
+       * 부모가 여러 단계일 경우 같은 MethodSymbol이 이미 상속되어
+       * 있을 가능성을 막는다.
+       */
+      auto current = obj->methodMap.find(name);
+
+      if (current != obj->methodMap.end()) {
+        for (auto *existing : current->second) {
+          if (existing == method) {
+            duplicated = true;
+            break;
+          }
+        }
       }
-      return {nullptr, NotFound};
+
+      if (!duplicated) {
+        for (auto *existing : inheritedGenericMethods) {
+          if (existing == method) {
+            duplicated = true;
+            break;
+          }
+        }
+      }
+
+      if (!duplicated) {
+        inheritedGenericMethods.push_back(method);
+      }
+    }
+  }
+
+  /*
+   * MethodBucket은 vector의 주소를 반환하므로 임시 vector를 반환하면 안 된다.
+   * 실제 ObjectType의 methodMap에 병합해서 수명을 보장한다.
+   */
+  if (!inheritedGenericMethods.empty()) {
+    auto it = obj->methodMap.find(name);
+
+    if (it == obj->methodMap.end()) {
+      it = obj->methodMap.emplace(name, std::vector<MethodSymbol *>{}).first;
+    }
+
+    for (auto *method : inheritedGenericMethods) {
+      it->second.push_back(method);
+    }
+  }
+
+  auto sIt = obj->staticMethodMap.find(name);
+  auto iIt = obj->methodMap.find(name);
+
+  if (isStatic) {
+    if (sIt != obj->staticMethodMap.end()) {
+      return {&sIt->second, None};
     }
 
     if (iIt != obj->methodMap.end()) {
-      return {&iIt->second, None};
+      return {&iIt->second, InstanceMethodAsStatic};
     }
-    if (sIt != obj->staticMethodMap.end()) {
-      return {&sIt->second, StaticMethodAsInstance};
-    }
+
+    return {nullptr, NotFound};
   }
 
-  if (auto gen = dyn_cast<GenericSymbol>(scope)) {
-    return getMethodBucket(name, gen->origin, isStatic);
+  if (iIt != obj->methodMap.end()) {
+    return {&iIt->second, None};
+  }
+
+  if (sIt != obj->staticMethodMap.end()) {
+    return {&sIt->second, StaticMethodAsInstance};
   }
 
   return {nullptr, NotFound};
+}
+
+void Resolver::resolveSuperInit(CallExpr *expr) {
+  auto *own = dyn_cast<ObjectType>(currentType);
+  if (own == nullptr) {
+    Error::internal("expect object");
+  }
+
+  if (own->base == nullptr) {
+    auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S145);
+    dia.labels = {
+        {expr->span, "this base initializer has no base class to initialize",
+         true},
+    };
+    dia.notes = {
+        "base initialization is only valid for types that inherit from another "
+        "class",
+    };
+    dia.helps = {
+        "remove this base initializer or declare a base class",
+    };
+
+    engine.emit(dia);
+    recover.recover();
+  }
+
+  auto base = own->base;
+
+  std::vector<Expr *> args;
+  for (auto &a : expr->arguments) {
+    a->accept(this);
+    args.push_back(a.get());
+  }
+
+  auto &bucket = base->inits;
+
+  if (bucket.empty()) {
+    if (args.empty()) {
+      expr->resolvedType = base;
+      return;
+    }
+    auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S021);
+    dia.labels = {
+        {expr->span, "cannot find a matching init declaration", true},
+    };
+    dia.notes = {{"no init declaration accepts the provided argument types"}};
+    engine.emit(dia);
+    recover.recover();
+  }
+
+  if (expr->resolvedGenericParams.empty()) {
+    expr->resolvedType = base;
+  } else {
+    expr->resolvedType =
+        table.registry.getOrCreateGeneric(base, expr->resolvedGenericParams);
+    expr->resolvedGenericParams.clear();
+  }
+
+  auto resolved = resolveMethodOverload(expr, bucket, args, expr->resolvedType);
+  auto best = resolved.method;
+  for (size_t i = 0; i < best->params.size(); ++i) {
+    if (auto value =
+            dynamic_cast<DefaultValueExpr *>(expr->arguments[i].get())) {
+
+      value->resolved =
+          Helper::resolveDefaultExpr(best->params[i]->defaultValue);
+    }
+  }
+
+  expr->resolved = best;
 }

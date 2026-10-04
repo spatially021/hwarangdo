@@ -1,3 +1,4 @@
+#include "hrd/AST/ASTNode.h"
 #include "hrd/AST/Decl.h"
 #include "hrd/AST/Expr.h"
 #include "hrd/AST/Stmt.h"
@@ -8,6 +9,7 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/compiler/CompilerContexts.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include "hrd/util/Guard.h"
 #include "hrd/util/Helper.h"
@@ -70,9 +72,6 @@ void Linker::visit(ClassDecl *decl) {
     }
   }
 
-  if (decl->baseClass.has_value()) {
-    decl->baseClass.value()->accept(this);
-  }
   for (auto &t : decl->traits) {
     if (!table.isType(t.str)) {
       auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S013);
@@ -110,6 +109,120 @@ void Linker::visit(ClassDecl *decl) {
   }
 
   ScopeGuard _(table, decl->symbol->memberScope);
+  if (decl->baseClass.has_value()) {
+    decl->baseClass.value()->accept(this);
+    auto base = decl->baseClass.value()->resolved;
+    if (auto obj = dyn_cast<ObjectType>(base->base())) {
+      decl->symbol->base = obj;
+      const auto &params = obj->getGenericParams();
+      const auto &cParams = decl->symbol->getGenericParams();
+      vector<string> paramName;
+      if (auto gen = dynamic_cast<GenericTypeNode *>(decl->baseClass->get())) {
+        for (auto a : gen->typeArgs) {
+          paramName.push_back(a->type);
+        }
+      }
+      if (cParams.size() < params.size()) {
+        if (cParams.empty()) {
+          auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S148);
+          dia.labels = {
+              {decl->span, "this base type is generic", true},
+
+          };
+          if (obj->decl) {
+            dia.labels.push_back(
+                {obj->decl->span,
+                 "this derived type does not declare generic parameters",
+                 false});
+          }
+          dia.notes = {
+              "a derived type must provide the generic parameters required by "
+              "its base type",
+          };
+          dia.helps = {
+              "declare matching generic parameters on the derived type or "
+              "inherit from a non-generic base type",
+          };
+          engine.emit(dia);
+          recover.recover();
+        } else {
+          auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S147);
+          dia.labels = {
+              {decl->span,
+               "these generic arguments do not preserve the base parameter "
+               "order",
+               true},
+
+          };
+          if (obj->decl) {
+            dia.labels.push_back(
+                {obj->decl->span,
+                 "the base type declares its generic parameters in this order",
+                 false});
+          }
+          dia.notes = {
+              "inherited generic parameters must appear first and in the same "
+              "order as declared by the base type",
+          };
+          dia.helps = {
+              "reorder the child generic parameters so inherited parameters "
+              "come first and match the base type's declaration order",
+          };
+          engine.emit(dia);
+          recover.recover();
+        }
+      }
+      for (size_t i = 0; i < params.size(); ++i) {
+        if (paramName[i] != cParams[i]->name) {
+          auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S147);
+          dia.labels = {
+              {decl->span,
+               "these generic arguments do not preserve the base parameter "
+               "order",
+               true},
+
+          };
+          if (obj->decl) {
+            dia.labels.push_back(
+                {obj->decl->span,
+                 "the base type declares its generic parameters in this order",
+                 false});
+          }
+          dia.notes = {
+              "inherited generic parameters must appear first and in the same "
+              "order as declared by the base type",
+          };
+          dia.helps = {
+              "reorder the child generic parameters so inherited parameters "
+              "come first and match the base type's declaration order",
+          };
+          engine.emit(dia);
+          recover.recover();
+        }
+        decl->symbol->genericParamMap.emplace(params[i], cParams[i]);
+      }
+      for (size_t i = params.size(); i < cParams.size(); ++i) {
+        decl->symbol->genericParamMap.emplace(cParams[i], cParams[i]);
+      }
+    } else {
+      auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S143);
+      dia.labels = {
+          {decl->baseClass.value()->span, "this base type is not a class",
+           true},
+          {decl->span, "this class declaration requires a class base type",
+           false},
+      };
+      dia.notes = {
+          "class inheritance requires the base type to be declared as a class",
+      };
+      dia.helps = {
+          "replace the base type with a class or remove the inheritance clause",
+      };
+      engine.emit(dia);
+      recover.recover();
+    }
+  }
+
   TypeContextGuard __(currentType, decl->symbol);
 
   for (auto &a : decl->fields) {
@@ -122,6 +235,8 @@ void Linker::visit(ClassDecl *decl) {
 
 void Linker::visit(StructDecl *decl) {
   ScopeGuard _(table, decl->symbol->memberScope);
+  TypeContextGuard __(currentType, decl->symbol);
+
   for (auto &f : decl->fields) {
     f->accept(this);
   }

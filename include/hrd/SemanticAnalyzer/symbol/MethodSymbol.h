@@ -38,6 +38,10 @@ public:
 
   string linkName = "";
 
+  MethodSymbol *overrideTarget = nullptr;
+
+  size_t virtualSlot = SIZE_MAX;
+
 protected:
   void _anchor() override {};
 };

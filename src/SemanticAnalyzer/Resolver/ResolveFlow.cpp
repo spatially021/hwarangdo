@@ -4,6 +4,7 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Guard.h"
 
 void Resolver::visit(Range *expr) {

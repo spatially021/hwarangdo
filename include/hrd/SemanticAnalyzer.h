@@ -32,6 +32,7 @@ public:
                   std::string llvmName, TypeSymbol *returnType,
                   std::vector<TypeSymbol *> params);
   void resolve();
+  void BuildVtable();
 
 private:
   unordered_map<TypeSymbol *, LayoutState> layoutState;

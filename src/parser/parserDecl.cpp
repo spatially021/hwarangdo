@@ -7,6 +7,7 @@
 #include "hrd/SourceSpan.h"
 #include "hrd/Token.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include <cassert>
 #include <memory>
@@ -368,7 +369,7 @@ Ptr Parser::functionDecl(DeclPrefix prefix, bool) {
 
   consume(TKind::LEFT_BRACE, DiagnosticCode::HRD_P043,
           "expected '{' to begin method body");
-  Stmt::Ptr stmt = blockStmt();
+  shared_ptr<BlockStmt> stmt = blockStmt();
 
   auto end = previous();
 
@@ -651,7 +652,7 @@ Ptr Parser::initDecl(DeclPrefix prefix) {
   consume(TKind::LEFT_BRACE, DiagnosticCode::HRD_P043,
           "expected '{' to begin init method body");
   ContextGuard _(contexts, DeclContext::BLOCK);
-  Stmt::Ptr stmt = blockStmt();
+  shared_ptr<BlockStmt> stmt = blockStmt();
   auto end = previous();
   return make_shared<InitDecl>(makeSpan(t, end), params, stmt,
                                prefix.isOverride);
@@ -719,7 +720,7 @@ Ptr Parser::onDestroyDecl(DeclPrefix prefix) {
   consume(TKind::LEFT_BRACE, DiagnosticCode::HRD_P043,
           "expected '{' to begin onDestroy method body");
   ContextGuard _(contexts, DeclContext::BLOCK);
-  Stmt::Ptr stmt = blockStmt();
+  shared_ptr<BlockStmt> stmt = blockStmt();
   auto end = previous();
   return make_shared<OnDestroyDecl>(makeSpan(t, end), stmt);
 }

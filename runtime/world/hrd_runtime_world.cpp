@@ -35,14 +35,21 @@ extern "C" void hrd_world_destroy() {
   delete world;
   world = nullptr;
 }
+
 extern "C" HrdHandle hrd_world_spawn_raw(void *entity, HrdDestroyFn destroy,
                                          HrdOnDestroyFn onDestroy) {
-  if (!world)
-    hrd_runtime_panic("null world");
-  if (!entity)
-    hrd_runtime_panic("spawn null entity");
-  if (!destroy)
-    hrd_runtime_panic("spawn null destroy");
+
+  if (world == nullptr) {
+    hrd_runtime_error("null world");
+  }
+
+  if (entity == nullptr) {
+    hrd_runtime_error("spawn null entity");
+  }
+
+  if (destroy == nullptr) {
+    hrd_runtime_error("spawn null destroy");
+  }
 
   uint32_t i;
 
@@ -58,6 +65,7 @@ extern "C" HrdHandle hrd_world_spawn_raw(void *entity, HrdDestroyFn destroy,
   }
 
   auto &slot = world->entities[i];
+
   slot.ptr = entity;
   slot.destroy = destroy;
   slot.onDestroy = onDestroy;
@@ -68,38 +76,57 @@ extern "C" HrdHandle hrd_world_spawn_raw(void *entity, HrdDestroyFn destroy,
 }
 
 extern "C" void *hrd_world_view_raw(HrdHandle handle) {
+  if (world == nullptr) {
+    hrd_runtime_error("null world");
+  }
+
   uint32_t index = hrd_handle_index(handle);
   uint32_t generation = hrd_handle_generation(handle);
 
   if (index >= world->entities.size()) {
-    hrd_runtime_panic("invalid handle index");
+    hrd_runtime_error("invalid handle index");
   }
 
   auto &slot = world->entities[index];
 
   if (!slot.alive || slot.destroyPending || slot.generation != generation) {
-    hrd_runtime_panic("view invalid handle");
+    hrd_runtime_error("view invalid handle");
   }
 
   return slot.ptr;
 }
 
 extern "C" void hrd_world_destroy_entity_raw(HrdHandle handle) {
+  if (world == nullptr) {
+    hrd_runtime_error("null world");
+  }
+
   uint32_t index = hrd_handle_index(handle);
   uint32_t generation = hrd_handle_generation(handle);
+
+  if (index >= world->entities.size()) {
+    hrd_runtime_error("invalid handle index");
+  }
+
   auto &slot = world->entities[index];
+
   if (!slot.alive || slot.generation != generation) {
-    hrd_runtime_panic("destroy invalid handle");
+    hrd_runtime_error("destroy invalid handle");
   }
+
   if (slot.destroyPending) {
-    hrd_runtime_panic("destroy already pending entity");
-  }
-  slot.destroyPending = true;
-  world->destroyQueue.push_back(hrd_handle_index(handle));
-}
-extern "C" void hrd_world_flush_destroy() {
-  if (world == nullptr)
+    hrd_runtime_warn("destroy already pending entity");
     return;
+  }
+
+  slot.destroyPending = true;
+  world->destroyQueue.push_back(index);
+}
+
+extern "C" void hrd_world_flush_destroy() {
+  if (world == nullptr) {
+    return;
+  }
 
   size_t cursor = 0;
 
@@ -108,8 +135,9 @@ extern "C" void hrd_world_flush_destroy() {
 
     auto &slot = world->entities[index];
 
-    if (!slot.destroyPending)
+    if (!slot.destroyPending) {
       continue;
+    }
 
     slot.destroyPending = false;
     slot.alive = false;
@@ -127,6 +155,7 @@ extern "C" void hrd_world_flush_destroy() {
     slot.ptr = nullptr;
     slot.destroy = nullptr;
     slot.onDestroy = nullptr;
+
     ++slot.generation;
 
     world->freeSlots.push_back(index);

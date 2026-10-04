@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hrd/AST/Decl.h"
 #include "hrd/AST/Visitor.h"
 #include "hrd/Recover/LinkerRecover.h"
 #include "hrd/SemanticAnalyzer/SymbolTable/SymbolTable.h"

@@ -30,6 +30,7 @@ using namespace std;
 
 using StmtPtr = shared_ptr<Stmt>;
 class Expr : public ASTNode {
+
 public:
   using Ptr = shared_ptr<Expr>;
   Expr(NKind k, SourceSpan t) : ASTNode(k, t) {}
@@ -236,8 +237,10 @@ public:
     PAYLOAD_CALL,
     BUILTIN_CALL,
     INIT_CALL,
+    SUPER_INIT_CALL,
     UNRESOLVED,
     RUNTIME_CALL,
+
   } callType = CallExpr::CallType::UNRESOLVED;
 
   CallExpr(SourceSpan t, Expr::Ptr r, const string n,
@@ -499,7 +502,7 @@ public:
 
   Ptr deepCopy() const override { return make_shared<DefaultValueExpr>(span); }
 
-  std::variant<std::monostate, LiteralExpr *, CallExpr *> resolved;
+  std::variant<std::monostate, LiteralExpr *, CallExpr *, UnaryExpr *> resolved;
 };
 
 class CaseValueExpr : public Expr {

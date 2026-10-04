@@ -13,14 +13,11 @@ public:
 
   void emit(Diagnostic diagnostic);
 
-  [[nodiscard]]
-  bool hasErrors() const;
+  [[nodiscard]] bool hasErrors() const;
 
-  [[nodiscard]]
-  bool reachedErrorLimit() const;
+  [[nodiscard]] bool reachedErrorLimit() const;
 
-  [[nodiscard]]
-  std::size_t errorCount() const;
+  [[nodiscard]] std::size_t errorCount() const;
 
   [[nodiscard]]
   std::size_t warningCount() const;

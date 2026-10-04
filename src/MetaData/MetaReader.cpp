@@ -771,12 +771,32 @@ DefaultValueMeta MetaReader::readDefaultValue() {
   //   bool: true
   //   vec::vec: vec::vec(i32: 10, i32: 1)
   //   Vector<i32>: Vector<i32>(i32: 10)
+  //   i32: unary("-", i32: 3)
+  //   bool: unary("!", bool: false)
 
   DefaultValueMeta result;
 
   result.resolvedType = readTypeRef();
 
   expect(TokenKind::Colon, "expected ':' after default value resolved type");
+
+  if (matchIdentifier("unary")) {
+    result.kind = DefaultValueKind::Unary;
+
+    expect(TokenKind::LParen, "expected '(' after unary");
+
+    const Token &op = expect(TokenKind::String, "expected unary operator");
+    if (op.text != "+" && op.text != "-" && op.text != "!") {
+      fail(op, "unknown unary operator in metadata");
+    }
+    result.unaryOp = op.text;
+
+    expect(TokenKind::Comma, "expected ',' after unary operator");
+    result.args.push_back(readDefaultValue());
+    expect(TokenKind::RParen, "expected ')' after unary operand");
+
+    return result;
+  }
 
   if (check(TokenKind::Integer) || check(TokenKind::Float) ||
       check(TokenKind::String) || check(TokenKind::Char) ||

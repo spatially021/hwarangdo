@@ -3,6 +3,7 @@
 #include "hrd/AST/Expr.h"
 #include "hrd/AST/Stmt.h"
 #include "hrd/SemanticAnalyzer/SymbolTable/SymbolTable.h"
+#include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/compiler/CompilerContexts.h"
 #include "hrd/util/Guard.h"
 #include "hrd/util/Helper.h"

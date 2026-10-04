@@ -36,6 +36,7 @@ void llvmCodegen::generate() {
   buildTypes();
   declareRoots(table.scopeManger.getRootScope());
   buildMethods();
+  buildVTables();
   if (!isCompile) {
     generateEntryMain(table.main);
   }

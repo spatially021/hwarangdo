@@ -11,6 +11,7 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/compiler/CompilerContexts.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/enums/HirExpect.h"
 #include "hrd/enums/InheritState.h"
 #include "hrd/util/Error.h"

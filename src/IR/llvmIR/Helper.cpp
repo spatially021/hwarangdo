@@ -1,6 +1,8 @@
 #include "hrd/IR/MIR/MIRExpr.h"
 #include "hrd/IR/llvmIR/llvmCodegen.h"
+#include "hrd/SemanticAnalyzer/symbol/MethodSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
+#include "hrd/util/Error.h"
 #include <llvm/IR/Value.h>
 
 vector<Cleanup> llvmCodegen::lowerArgs(vector<llvm::Value *> &args,
@@ -32,15 +34,20 @@ vector<Cleanup> llvmCodegen::lowerArgs(vector<llvm::Value *> &args,
   return out;
 }
 
-llvm::Value *llvmCodegen::lowerReceiverPtr(MIRPlace *place, FuncContext &ctx) {
-  auto *addr = lowerPlace(place, ctx).dst;
+pair<llvm::Value *, bool> llvmCodegen::lowerReceiverPtr(MIRPlace *place,
+                                                        FuncContext &ctx) {
+  auto addr = lowerPlace(place, ctx);
+  if (place->symbol == nullptr) {
+    Error::internal("place's symbol is nullptr");
+  }
   auto *ty = resolveType(place->symbol->typeSymbol, ctx);
 
-  if (ty->kind == TypeKind::CLASS && dynamic_cast<MIRLocalPlace *>(place)) {
-    return builder.CreateLoad(builder.getPtrTy(), addr, "receiver.ptr");
+  if (isClass(ty) && dynamic_cast<MIRLocalPlace *>(place)) {
+    return {builder.CreateLoad(builder.getPtrTy(), addr.dst, "receiver.ptr"),
+            addr.isSuper};
   }
 
-  return addr;
+  return {addr.dst, addr.isSuper};
 }
 
 llvm::Value *llvmCodegen::materializeAddress(const LoweredValue &value,
@@ -80,4 +87,35 @@ llvm::Value *llvmCodegen::extractEnumTag(const LoweredValue &value,
   }
 
   Error::internal("enum value has neither value nor address");
+}
+
+llvm::Function *llvmCodegen::getVTableFunction(TypeSymbol *type,
+                                               MethodSymbol *method) {
+  TypeSymbol *ownerType = getInstantiatedMethodOwner(type, method);
+
+  if (auto *generic = dyn_cast<GenericSymbol>(ownerType)) {
+    getOrCreateGeneric(generic);
+
+    auto key = GenericMethodKey(generic, method, std::vector<TypeSymbol *>{});
+
+    auto it = genericMethodMap.find(key);
+
+    if (it == genericMethodMap.end()) {
+      Error::internal("generic vtable method not found: " + method->name);
+    }
+
+    return it->second;
+  }
+
+  auto it = funcs.find(method);
+
+  if (it == funcs.end()) {
+    Error::internal("vtable method not found: " + method->name);
+  }
+
+  return it->second;
+}
+bool llvmCodegen::isVirtual(MethodSymbol *method) {
+  return isClass(method->owner) && !method->isGenericDecl &&
+         method->virtualSlot != SIZE_MAX && !method->isFrame;
 }

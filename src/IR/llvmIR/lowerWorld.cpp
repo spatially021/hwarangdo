@@ -28,8 +28,18 @@ LoweredValue llvmCodegen::lowerSpawnExpr(MIRSpawnExpr *expr, FuncContext &ctx) {
   builder.CreateMemSet(obj, llvm::ConstantInt::get(builder.getInt8Ty(), 0),
                        size, llvm::MaybeAlign(8));
 
+  /*
+   * Generic이면 위 getOrCreateGeneric()에서
+   * specialization의 layout/method shell이 이미 준비되어 있다.
+   *
+   * 여기서는 실제 객체가 생성되는 시점에
+   * dynamic concrete type의 vtable을 vptr에 설치한다.
+   */
+  emitVPtrInit(entityType, obj);
+
   std::vector<llvm::Value *> args;
   args.push_back(obj);
+
   vector<MIRValue *> values;
   for (auto &arg : expr->args) {
     values.push_back(arg.get());
@@ -44,13 +54,16 @@ LoweredValue llvmCodegen::lowerSpawnExpr(MIRSpawnExpr *expr, FuncContext &ctx) {
 
   if (expr->initMethod != nullptr) {
     llvm::Function *initFn = nullptr;
+
     if (auto *generic = dynamic_cast<GenericSymbol *>(entityType)) {
       auto key = GenericMethodKey(generic, expr->initMethod);
+
       auto methodIt = genericMethodMap.find(key);
       if (methodIt == genericMethodMap.end()) {
-        Error::internal("generic struct init method not found: " +
+        Error::internal("generic entity init method not found: " +
                         expr->initMethod->name);
       }
+
       initFn = methodIt->second;
     } else {
       initFn = getOrDeclareFunction(expr->initMethod);
@@ -67,23 +80,32 @@ LoweredValue llvmCodegen::lowerSpawnExpr(MIRSpawnExpr *expr, FuncContext &ctx) {
   if (destroyIt == defaultDestroys.end()) {
     throw std::runtime_error("fail to find entity destroy");
   }
-  auto *on = dynamic_cast<ObjectType *>(entityOrigin)->onDestroy.get();
+
+  auto *objectOrigin = dynamic_cast<ObjectType *>(entityOrigin);
+  if (objectOrigin == nullptr) {
+    Error::internal("spawn target is not object type: " + entityType->name);
+  }
+
+  auto *on = objectOrigin->onDestroy.get();
 
   llvm::Function *onDestroyFn = nullptr;
 
   if (on != nullptr) {
     if (auto *generic = dynamic_cast<GenericSymbol *>(entityType)) {
       auto key = GenericMethodKey(generic, on);
+
       auto onDestroyIt = genericMethodMap.find(key);
       if (onDestroyIt == genericMethodMap.end()) {
         throw std::runtime_error("fail to find generic entity onDestroy");
       }
+
       onDestroyFn = onDestroyIt->second;
     } else {
       auto onDestroyIt = funcs.find(on);
       if (onDestroyIt == funcs.end()) {
         throw std::runtime_error("fail to find entity onDestroy");
       }
+
       onDestroyFn = onDestroyIt->second;
     }
   }

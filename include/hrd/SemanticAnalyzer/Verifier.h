@@ -34,6 +34,10 @@ private:
 #undef AST_NODE
   void unresolved(ASTNode *node, const string &msg);
 
+  CallExpr *allowedSuperInit = nullptr;
+
+  CallExpr *getFirstSuperInit(BlockStmt *body);
+
 private:
   Context context;
   Program *program;

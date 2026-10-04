@@ -3,6 +3,7 @@
 #include "hrd/util/Error.h"
 #include <cassert>
 #include <cstdint>
+#include <iostream>
 #include <llvm/IR/Value.h>
 LoweredPlace llvmCodegen::lowerPlace(MIRPlace *place, FuncContext &ctx) {
 
@@ -36,7 +37,7 @@ LoweredPlace llvmCodegen::lowerLocalPlace(MIRLocalPlace *place,
     Error::internal("fail to find local place in LLVM lowering: " +
                     place->symbol->name);
   }
-  return {it->second, resolveType(place->symbol->typeSymbol, ctx)};
+  return {it->second, resolveType(place->symbol->typeSymbol, ctx), false};
 }
 
 LoweredPlace llvmCodegen::lowerParamPlace(MIRParamPlace *place,
@@ -48,7 +49,22 @@ LoweredPlace llvmCodegen::lowerParamPlace(MIRParamPlace *place,
   if (it == ctx.params.end()) {
     Error::internal("param's symbol is nullptr");
   }
-  return {it->second, resolveType(place->symbol->typeSymbol, ctx)};
+
+  for (auto *t : table.registry.getTypes()) {
+    for (auto *m : t->getMethods()) {
+      if (m->selfReceiver == place->symbol) {
+        std::cerr << "self owner method: " << t->name << "::" << m->name
+                  << '\n';
+
+        std::cerr << "method owner: " << m->owner << '\n';
+
+        std::cerr << "self type: " << m->selfReceiver->typeSymbol << '\n';
+      }
+    }
+  }
+
+  return {it->second, resolveType(place->symbol->typeSymbol, ctx),
+          place->isSuper};
 }
 
 LoweredPlace llvmCodegen::lowerFieldPlace(MIRFieldPlace *place,
@@ -63,12 +79,11 @@ LoweredPlace llvmCodegen::lowerFieldPlace(MIRFieldPlace *place,
     base = builder.CreateLoad(builder.getPtrTy(), base, "entity.local.ptr");
   }
   auto *fieldType = resolveMemberType(place->symbol->typeSymbol, baseType, ctx);
+  auto fieldIndex = getFieldIndex(baseType, place->symbol);
 
-  return {
-      builder.CreateStructGEP(baseLayoutTy, base, place->symbol->index,
-                              place->symbol->name),
-      fieldType,
-  };
+  return {builder.CreateStructGEP(baseLayoutTy, base, fieldIndex,
+                                  place->symbol->name),
+          fieldType, false};
 }
 
 LoweredPlace llvmCodegen::lowerArrayAccessPlace(MIRArrayAccessPlace *place,
@@ -139,10 +154,7 @@ LoweredPlace llvmCodegen::lowerArrayAccessPlace(MIRArrayAccessPlace *place,
                                     indexValue,
                                 });
 
-  return {
-      elementPtr,
-      arrayType->baseType,
-  };
+  return {elementPtr, arrayType->baseType, false};
 }
 
 LoweredPlace llvmCodegen::lowerRootPlace(MIRRootPlace *place, FuncContext &) {
@@ -151,5 +163,5 @@ LoweredPlace llvmCodegen::lowerRootPlace(MIRRootPlace *place, FuncContext &) {
     Error::internal("fail to find root place in LLVM lowering: " +
                     place->symbol->name);
   }
-  return {it->second, place->symbol->typeSymbol};
+  return {it->second, place->symbol->typeSymbol, false};
 }

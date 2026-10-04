@@ -3,6 +3,7 @@
 #include "hrd/Parser.h"
 #include "hrd/Token.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include <cstddef>
 #include <iterator>
@@ -446,13 +447,35 @@ TypeName Parser::parseTypeName(DiagnosticCode nameDiag, const string &message) {
   while (check(TKind::COMMA)) {
     advance();
 
+    if (check(TKind::GREATER) || check(TKind::DOUBLE_RIGHT_ANGLE_BUCKET)) {
+      auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_P041);
+      dia.labels = {
+          {peek().span, "expected generic parameter name after ','", true},
+      };
+      engine.emit(dia);
+      recover.recover();
+    }
+
     result.genericParams.push_back(
         GenericParamDecl{consume(TKind::IDENTIFIER, DiagnosticCode::HRD_P041,
                                  "expected generic parameter name")});
   }
 
-  consume(TKind::GREATER, DiagnosticCode::HRD_P050,
-          "expected '>' after generic parameters");
+  if (pendingGenericClose > 0) {
+    --pendingGenericClose;
+  } else if (check(TKind::GREATER)) {
+    advance();
+  } else if (check(TKind::DOUBLE_RIGHT_ANGLE_BUCKET)) {
+    advance();
+    pendingGenericClose = 1;
+  } else {
+    auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_P050);
+    dia.labels = {
+        {peek().span, "expected '>' after generic parameters", true},
+    };
+    engine.emit(dia);
+    recover.recover();
+  }
 
   return result;
 }
@@ -674,7 +697,7 @@ std::vector<TypeNode::Ptr> Parser::parseGenericArgs() {
   consume(TKind::LESS, DiagnosticCode::HRD_P041,
           "expected '<' before generic arguments");
 
-  if (check(TKind::GREATER)) {
+  if (check(TKind::GREATER) || check(TKind::DOUBLE_RIGHT_ANGLE_BUCKET)) {
     auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_P041);
     dia.labels = {
         {peek().span, "generic argument list cannot be empty", true},
@@ -689,7 +712,7 @@ std::vector<TypeNode::Ptr> Parser::parseGenericArgs() {
     if (check(TKind::COMMA)) {
       advance();
 
-      if (check(TKind::GREATER)) {
+      if (check(TKind::GREATER) || check(TKind::DOUBLE_RIGHT_ANGLE_BUCKET)) {
         auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_P041);
         dia.labels = {
             {peek().span, "expected type after ','", true},
@@ -704,8 +727,21 @@ std::vector<TypeNode::Ptr> Parser::parseGenericArgs() {
     break;
   }
 
-  consume(TKind::GREATER, DiagnosticCode::HRD_P041,
-          "expected '>' after generic arguments");
+  if (pendingGenericClose > 0) {
+    --pendingGenericClose;
+  } else if (check(TKind::GREATER)) {
+    advance();
+  } else if (check(TKind::DOUBLE_RIGHT_ANGLE_BUCKET)) {
+    advance();
+    pendingGenericClose = 1;
+  } else {
+    auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_P041);
+    dia.labels = {
+        {peek().span, "expected '>' after generic arguments", true},
+    };
+    engine.emit(dia);
+    recover.recover();
+  }
 
   return args;
 }

@@ -135,3 +135,14 @@ DIAG(HRD_H013,
      Error,
      "cannot assign to parameter",
      "HRD-H013")
+
+//=============================================================================
+// Trigger
+//-----------------------------------------------------------------------------
+// A field that is initialized by the parent initializer is not initialized in
+// the resulting child initialization state.
+//=============================================================================
+DIAG(HRD_H014,
+     Error,
+     "parent-initialized field must remain initialized",
+     "HRD-H014")

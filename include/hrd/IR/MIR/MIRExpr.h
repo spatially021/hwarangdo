@@ -44,9 +44,10 @@ struct MIRLocalPlace final : MIRPlace {
 };
 
 struct MIRParamPlace final : MIRPlace {
-  explicit MIRParamPlace(ValueSymbol *s) : MIRPlace(s) {}
+  bool isSuper = false;
+  explicit MIRParamPlace(ValueSymbol *s, bool su) : MIRPlace(s), isSuper(su) {}
   unique_ptr<MIRPlace> clone() const override {
-    return make_unique<MIRParamPlace>(symbol);
+    return make_unique<MIRParamPlace>(symbol, isSuper);
   }
 };
 

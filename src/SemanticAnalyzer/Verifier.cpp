@@ -7,6 +7,7 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/enums/InheritState.h"
 #include "hrd/util/Error.h"
 #include <variant>
@@ -157,8 +158,30 @@ void Verifier::visit(CallExpr *expr) {
     if (get_if<RuntimeSymbol *>(&expr->resolved) == nullptr) {
       unresolved(expr, "runtimeCall is unresolved");
     }
+  } else if (expr->callType == CallExpr::CallType::SUPER_INIT_CALL) {
+    if (expr->resolvedType == nullptr) {
+      unresolved(expr, "super init is unresolved");
+    }
   } else {
     unresolved(expr, "callExpr unresolved");
+  }
+
+  if (expr->callType == CallExpr::CallType::SUPER_INIT_CALL &&
+      expr != allowedSuperInit) {
+
+    auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S146);
+
+    dia.labels = {
+        {expr->span, "super.init() must be the first statement of initializer",
+         true},
+    };
+
+    dia.notes = {
+        "only one super initializer call is allowed",
+    };
+
+    engine.emit(dia);
+    recover.recover();
   }
 
   if (expr->resolvedType == nullptr) {
@@ -401,8 +424,10 @@ void Verifier::visit(FuncDecl *decl) {
   for (auto &p : decl->params) {
     p->accept(this);
   }
-  if (decl->body != nullptr)
+
+  if (decl->body != nullptr) {
     decl->body->accept(this);
+  }
 }
 void Verifier::visit(VarDecl *decl) {
   if (decl->symbol == nullptr)
@@ -426,9 +451,17 @@ void Verifier::visit(InitDecl *decl) {
   if (decl->methodSymbol->module == nullptr) {
     unresolved(decl, "init's module is unresolved");
   }
-  for (auto &p : decl->params)
+
+  for (auto &p : decl->params) {
     p->accept(this);
+  }
+
+  CallExpr *previousSuperInit = allowedSuperInit;
+  allowedSuperInit = getFirstSuperInit(decl->body.get());
+
   decl->body->accept(this);
+
+  allowedSuperInit = previousSuperInit;
 }
 
 void Verifier::visit(OnDestroyDecl *decl) {
@@ -446,3 +479,24 @@ void Verifier::unresolved(ASTNode *node, const string &msg) {
 }
 
 void Verifier::visit(ImportDecl *) {}
+
+CallExpr *Verifier::getFirstSuperInit(BlockStmt *body) {
+  if (body == nullptr || body->statements.empty()) {
+    return nullptr;
+  }
+
+  auto *stmt = dynamic_cast<ExprStmt *>(body->statements.front().get());
+
+  if (stmt == nullptr || stmt->expr == nullptr) {
+    return nullptr;
+  }
+
+  auto *call = dynamic_cast<CallExpr *>(stmt->expr.get());
+
+  if (call == nullptr ||
+      call->callType != CallExpr::CallType::SUPER_INIT_CALL) {
+    return nullptr;
+  }
+
+  return call;
+}

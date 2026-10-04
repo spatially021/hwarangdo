@@ -1,5 +1,6 @@
 #include "hrd/IR/llvmIR/llvmCodegen.h"
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
+#include "hrd/enums/TypeKind.h"
 #include "hrd/util/Error.h"
 #include <iostream>
 #include <llvm/IR/Constants.h>
@@ -110,8 +111,12 @@ void llvmCodegen::buildTypes() {
       }
 
       vector<llvm::Type *> fields;
-      for (auto &f : obj->fields) {
-        fields.push_back(getFieldType(f->typeSymbol));
+
+      if (t->kind == TypeKind::CLASS) {
+        fields.push_back(builder.getPtrTy());
+      }
+      for (auto &f : obj->layoutFields) {
+        fields.push_back(getFieldType(f.type));
       }
 
       type->setBody(fields);

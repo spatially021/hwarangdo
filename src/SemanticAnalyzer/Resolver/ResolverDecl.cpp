@@ -10,6 +10,7 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include "hrd/util/Guard.h"
 #include "hrd/util/Helper.h"
@@ -135,9 +136,10 @@ void Resolver::visit(FuncDecl *decl) {
   currentMethod = prev;
   if (auto obj = dyn_cast<ObjectType>(currentType)) {
     if (obj->base != nullptr) {
-      auto it = obj->base->methodMap.find(decl->name);
 
-      if (it == obj->base->methodMap.end()) {
+      auto *overridden = findInheritedMethod(obj->base, decl->name);
+
+      if (overridden == nullptr) {
         if (decl->prefix.isOverride) {
           auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S037);
           dia.labels = {{decl->span, "no matching method to override", true}};
@@ -149,7 +151,7 @@ void Resolver::visit(FuncDecl *decl) {
         return;
       }
       if (auto result =
-              Helper::hasSameMethodSig(it->second, decl->methodSymbol);
+              Helper::hasSameMethodSig(*overridden, decl->methodSymbol);
           result.result) {
         if (decl->prefix.isOverride && result.symbol->isExtern) {
           auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S134);
@@ -178,6 +180,23 @@ void Resolver::visit(FuncDecl *decl) {
           engine.emit(dia);
           recover.recover();
         }
+        if (result.symbol->isGenericDecl) {
+          auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S144);
+          dia.labels = {
+              {decl->span,
+               "this generic method participates in method inheritance", true},
+          };
+          dia.notes = {
+              "generic methods do not participate in inherited method dispatch",
+          };
+          dia.helps = {
+              "remove the generic parameters or use a non-generic method for "
+              "inheritance",
+          };
+          engine.emit(dia);
+          recover.recover();
+        }
+        symbol->overrideTarget = result.symbol;
       } else if (decl->prefix.isOverride) {
         auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S037);
         dia.labels = {{decl->span, "no matching method to override", true}};
@@ -236,6 +255,17 @@ static bool canFieldInit(Expr *init) {
   if (auto member = dynamic_cast<MemberExpr *>(init)) {
     if (member->resolved->typeSymbol->kind == TypeKind::ENUM) {
       return true;
+    }
+  }
+
+  if (auto unary = dynamic_cast<UnaryExpr *>(init)) {
+    switch (unary->op) {
+    case Operator::PLUS:
+    case Operator::MINUS:
+      return canFieldInit(unary->right.get());
+    default:
+      return false;
+      break;
     }
   }
 
@@ -385,6 +415,10 @@ static Expr *findInvalidDefaultValue(Expr *expr) {
     return nullptr;
   }
 
+  if (auto unray = dynamic_cast<UnaryExpr *>(expr)) {
+    return findInvalidDefaultValue(unray->right.get());
+  }
+
   auto *call = dynamic_cast<CallExpr *>(expr);
   if (!call || call->callType != CallExpr::CallType::INIT_CALL) {
     return expr;
@@ -398,44 +432,52 @@ static Expr *findInvalidDefaultValue(Expr *expr) {
 
   return nullptr;
 }
+
 void Resolver::visit(Param *param) {
   param->type->accept(this);
   param->symbol->typeSymbol = param->type->resolved;
+
   if (!param->symbol->typeSymbol) {
     Error::internal(param->span, "param type is unlinked");
   }
-  if (param->defaultValue.has_value()) {
-    param->defaultValue.value()->accept(this);
-    if (!isAssignable(param->type->resolved,
-                      param->defaultValue.value()->resolvedType)) {
-      auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S045);
-      dia.labels = {{param->span,
-                     "expected type '" + param->type->type + "', found '" +
-                         param->defaultValue.value()->resolvedType->name + "'",
-                     true}};
-      engine.emit(dia);
-      recover.recover();
-    }
 
-    auto expr = param->defaultValue.value().get();
-
-    if (auto invaild = findInvalidDefaultValue(expr); invaild != nullptr) {
-      auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S127);
-      dia.labels = {
-          {invaild->span, "this expression cannot be used as a default value",
-           true},
-      };
-      dia.notes = {
-          "default values are restricted to supported compile-time expression "
-          "kinds",
-      };
-      dia.helps = {
-          "use a literal or another supported default-value expression",
-      };
-      engine.emit(dia);
-      recover.recover();
-    }
+  if (!param->defaultValue.has_value()) {
+    return;
   }
+
+  auto *expr = param->defaultValue.value().get();
+  expr->accept(this);
+
+  if (!isAssignable(param->type->resolved, expr->resolvedType)) {
+    auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S045);
+    dia.labels = {
+        {param->span,
+         "expected type '" + param->type->type + "', found '" +
+             expr->resolvedType->name + "'",
+         true},
+    };
+    engine.emit(dia);
+    recover.recover();
+  }
+
+  if (auto *invalid = findInvalidDefaultValue(expr)) {
+    auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S127);
+    dia.labels = {
+        {invalid->span, "this expression cannot be used as a default value",
+         true},
+    };
+    dia.notes = {
+        "default values are restricted to supported compile-time expression "
+        "kinds",
+    };
+    dia.helps = {
+        "use a literal or another supported default-value expression",
+    };
+    engine.emit(dia);
+    recover.recover();
+  }
+
+  param->symbol->defaultValue = expr;
 }
 
 void Resolver::visit(InitDecl *decl) {

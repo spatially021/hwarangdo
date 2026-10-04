@@ -40,7 +40,7 @@ struct MIRSerializationAdapter {
 
 class MIRSerializer {
 public:
-  static constexpr uint32_t FORMAT_VERSION = 2;
+  static constexpr uint32_t FORMAT_VERSION = 3;
 
   static void write(std::ostream &out, const MIRProgram &program,
                     const MIRSerializationAdapter &adapter);

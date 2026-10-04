@@ -9,6 +9,7 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/enums/HirExpect.h"
 #include "hrd/util/Error.h"
 
@@ -255,7 +256,13 @@ bool InitChecker::ensureTypeSummary(TypeSymbol *type) {
   }
 
   if (first) {
-    common.clear();
+    common = getDefaultInitFields(decl);
+
+    if (auto *obj = dyn_cast<ObjectType>(type)) {
+      FieldSet baseFields = getBaseDefaultInitFields(obj);
+
+      common.insert(baseFields.begin(), baseFields.end());
+    }
   }
 
   commonFields[type] = std::move(common);
@@ -303,7 +310,48 @@ void InitChecker::checkType(HIRTypeDecl *type) {
    * 실제로는 이 경우가 거의 없을 수도 있다.
    */
   if (firstInit) {
-    common.clear();
+    common = getDefaultInitFields(type);
+
+    if (auto *obj = dyn_cast<ObjectType>(type->type)) {
+      FieldSet baseFields = getBaseDefaultInitFields(obj);
+      common.insert(baseFields.begin(), baseFields.end());
+
+      if (obj->base != nullptr) {
+        TypeSymbol *base = getInitType(obj->base);
+
+        ensureTypeSummary(base);
+
+        auto required = commonFields.find(base);
+
+        if (required != commonFields.end()) {
+          for (auto *field : required->second) {
+            if (!contain(common, field)) {
+              // DIAGNOSTIC HERE:
+              // implicit/default initializer does not preserve base invariant
+              auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_H014);
+              dia.labels = {
+                  {type->span,
+                   "default initialization does not initialize inherited field "
+                   "'" +
+                       field->name + "'",
+                   true},
+              };
+
+              dia.notes = {
+                  "the base type guarantees this field is initialized",
+              };
+
+              dia.helps = {
+                  "declare an initializer that initializes '" + field->name +
+                      "' or calls an appropriate super.init(...)",
+              };
+              engine.emit(dia);
+              recover.recover();
+            }
+          }
+        }
+      }
+    }
   }
 
   commonFields[getInitType(type->type)] = std::move(common);
@@ -357,6 +405,12 @@ void InitChecker::checkInit(HIRMethodDecl *method) {
   checkingInit = true;
   currentSelfFields.clear();
 
+  if (currentType != nullptr && currentType->type != nullptr) {
+    if (auto *obj = dyn_cast<ObjectType>(currentType->type)) {
+      currentSelfFields = getBaseDefaultInitFields(obj);
+    }
+  }
+
   InitState state;
 
   addMethodEntryState(method, state);
@@ -366,6 +420,8 @@ void InitChecker::checkInit(HIRMethodDecl *method) {
   }
 
   checkBlock(method->body.get(), state);
+
+  requireBaseFields(method);
 
   initFields[method->symbol] = currentSelfFields;
 
@@ -873,17 +929,46 @@ void InitChecker::checkExpr(HIRExpr *expr, InitState &state) {
   case HIRNodeKind::MethodCallExpr: {
     auto *call = expect<HIRMethodCallExpr>(expr, HIRNodeKind::MethodCallExpr);
 
-    if (!call->method->isStatic) {
-      if (call->receiver == nullptr) {
-        Error::internal(expr->span, "InitChecker: method receiver is nullptr");
-      }
-      checkRead(call->receiver.get(), state);
+    if (call->method == nullptr) {
+      Error::internal(expr->span, "InitChecker: method call has no method");
     }
 
     for (auto &arg : call->args) {
       if (arg != nullptr) {
         checkExpr(arg.get(), state);
       }
+    }
+
+    /*
+     * HIR MethodCallExpr에서 init을 호출할 수 있는 경우는
+     * super.init(...)뿐이다.
+     *
+     * 일반 init 호출과 struct init은 이 경로로 내려오지 않는다.
+     */
+    if (checkingInit && call->method->name == "init") {
+      if (!ensureInitSummary(call->method)) {
+        Error::internal(expr->span,
+                        "InitChecker: failed to build super init summary");
+      }
+
+      auto it = initFields.find(call->method);
+
+      if (it == initFields.end()) {
+        Error::internal(expr->span,
+                        "InitChecker: super init summary not found");
+      }
+
+      currentSelfFields.insert(it->second.begin(), it->second.end());
+
+      break;
+    }
+
+    if (!call->method->isStatic) {
+      if (call->receiver == nullptr) {
+        Error::internal(expr->span, "InitChecker: method receiver is nullptr");
+      }
+
+      checkRead(call->receiver.get(), state);
     }
 
     break;
@@ -1677,4 +1762,120 @@ InitSummary InitChecker::getSummary() const {
   summary.commonFields = commonFields;
 
   return summary;
+}
+
+FieldSet InitChecker::getDefaultInitFields(HIRTypeDecl *type) {
+  if (type == nullptr || type->defaultInitBlock == nullptr) {
+    return {};
+  }
+
+  HIRTypeDecl *savedCurrentType = currentType;
+  bool savedCheckingInit = checkingInit;
+  FieldSet savedSelfFields = currentSelfFields;
+
+  currentType = type;
+  checkingInit = true;
+  currentSelfFields.clear();
+
+  InitState state;
+
+  try {
+    checkBlock(type->defaultInitBlock.get(), state);
+  } catch (...) {
+    currentType = savedCurrentType;
+    checkingInit = savedCheckingInit;
+    currentSelfFields = std::move(savedSelfFields);
+    throw;
+  }
+
+  FieldSet result = currentSelfFields;
+
+  currentType = savedCurrentType;
+  checkingInit = savedCheckingInit;
+  currentSelfFields = std::move(savedSelfFields);
+
+  return result;
+}
+
+FieldSet InitChecker::getBaseDefaultInitFields(ObjectType *type) {
+  if (type == nullptr || type->base == nullptr) {
+    return {};
+  }
+
+  HIRTypeDecl *baseType = findTypeDecl(type->base);
+
+  if (baseType == nullptr || baseType->type == nullptr) {
+    return {};
+  }
+
+  FieldSet result;
+
+  if (auto *baseObj = dyn_cast<ObjectType>(baseType->type)) {
+    FieldSet inherited = getBaseDefaultInitFields(baseObj);
+    result.insert(inherited.begin(), inherited.end());
+  }
+
+  FieldSet fields = getDefaultInitFields(baseType);
+  result.insert(fields.begin(), fields.end());
+
+  return result;
+}
+
+void InitChecker::requireBaseFields(HIRMethodDecl *method) {
+  if (currentType == nullptr || currentType->type == nullptr) {
+    return;
+  }
+
+  auto *object = dyn_cast<ObjectType>(currentType->type);
+
+  if (object == nullptr || object->base == nullptr) {
+    return;
+  }
+
+  TypeSymbol *base = getInitType(object->base);
+
+  if (!ensureTypeSummary(base)) {
+    Error::internal(method->span,
+                    "InitChecker: failed to build base type summary");
+  }
+
+  auto it = commonFields.find(base);
+
+  if (it == commonFields.end()) {
+    return;
+  }
+
+  for (auto *field : it->second) {
+    if (field == nullptr) {
+      Error::internal(method->span,
+                      "InitChecker: base summary contains nullptr field");
+    }
+
+    if (contain(currentSelfFields, field)) {
+      continue;
+    }
+
+    // DIAGNOSTIC HERE
+    auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_H014);
+
+    dia.labels = {
+        {method->span,
+         "inherited field '" + field->name +
+             "' is not initialized by this initializer",
+         true},
+    };
+
+    dia.notes = {
+        "a derived initializer must preserve the initialization guarantees "
+        "of its base type",
+    };
+
+    dia.helps = {
+        "initialize '" + field->name +
+            "' directly or call an appropriate super.init(...)",
+    };
+
+    engine.emit(dia);
+    recover.recover();
+  }
 }

@@ -8,7 +8,7 @@ class TypeSymbol;
 class ValueSymbol;
 class MethodSymbol;
 class EnumVariantSymbol;
-class Param;
+class ParamSymbol;
 class Expr;
 
 struct MetaBuilderContext;
@@ -27,7 +27,7 @@ private:
   TraitMeta buildTrait(TypeSymbol *type);
   FieldMeta buildField(ValueSymbol *symbol);
   MethodMeta buildMethod(MethodSymbol *symbol);
-  ParamMeta buildParam(Param *param);
+  ParamMeta buildParam(ParamSymbol *symbol);
   DefaultValueMeta buildDefaultValue(Expr *expr);
   EnumVariantMeta buildVariant(EnumVariantSymbol *symbol);
   TypeRef buildTypeRef(TypeSymbol *symbol);

@@ -58,6 +58,7 @@ struct FieldMeta {
 enum class DefaultValueKind {
   Literal,
   StructInit,
+  Unary,
 };
 
 struct DefaultValueMeta {
@@ -65,11 +66,13 @@ struct DefaultValueMeta {
   TypeRef resolvedType;
   std::optional<ResolvedLit> literal;
   std::optional<TypeRef> type;
+  std::string unaryOp;
   std::vector<DefaultValueMeta> args;
 
   bool operator==(const DefaultValueMeta &rhs) const {
     return kind == rhs.kind && resolvedType == rhs.resolvedType &&
-           literal == rhs.literal && type == rhs.type && args == rhs.args;
+           literal == rhs.literal && type == rhs.type &&
+           unaryOp == rhs.unaryOp && args == rhs.args;
   }
 };
 

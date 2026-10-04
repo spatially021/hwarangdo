@@ -7,6 +7,7 @@
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/SourceSpan.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/enums/TypeKind.h"
 #include "hrd/util/Error.h"
 #include "hrd/util/Helper.h"
@@ -18,10 +19,14 @@ ValueSymbol *Resolver::resolveValue(str name) {
     return value;
   }
 
-  if (currentSelf) {
-    auto it = currentSelf->value.find(name);
-    if (it != currentSelf->value.end()) {
-      return it->second.get();
+  if (currentType) {
+    if (auto obj = dyn_cast<ObjectType>(currentType)) {
+      for (auto type = obj; type != nullptr; type = type->base) {
+        auto it = type->memberScope->value.find(name);
+        if (it != type->memberScope->value.end()) {
+          return it->second.get();
+        }
+      }
     }
   }
 
@@ -1036,6 +1041,17 @@ EnumType *Resolver::getEnumType(TypeSymbol *type) {
   }
   if (auto generic = dyn_cast<GenericSymbol>(type)) {
     return dyn_cast<EnumType>(generic->origin);
+  }
+  return nullptr;
+}
+
+vector<MethodSymbol *> *Resolver::findInheritedMethod(ObjectType *base,
+                                                      const string &name) {
+  for (auto type = base; type != nullptr; type = type->base) {
+    auto it = type->methodMap.find(name);
+    if (it != type->methodMap.end()) {
+      return &it->second;
+    }
   }
   return nullptr;
 }

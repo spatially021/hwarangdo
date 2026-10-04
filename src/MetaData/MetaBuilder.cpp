@@ -30,6 +30,9 @@ ModuleMeta MetaBuilder::build() {
 
     if (type->kind == TypeKind::CLASS || type->kind == TypeKind::STRUCT ||
         type->kind == TypeKind::ENUM) {
+      if (dynamic_cast<MainSymbol *>(type)) {
+        continue;
+      }
       module.types.push_back(buildType(type));
     }
   }
@@ -141,16 +144,11 @@ MethodMeta MetaBuilder::buildMethod(MethodSymbol *symbol) {
                     symbol->name);
   }
 
-  if (auto func = dynamic_cast<FuncDecl *>(symbol->decl)) {
-    for (auto &p : func->params) {
-      meta.params.push_back(buildParam(p.get()));
+  for (auto *param : symbol->params) {
+    if (param == nullptr) {
+      Error::internal("method has null parameter symbol: " + symbol->name);
     }
-  } else if (auto sig = dynamic_cast<TraitSig *>(symbol->decl)) {
-    for (auto &p : sig->params) {
-      meta.params.push_back(buildParam(p.get()));
-    }
-  } else {
-    Error::internal("illegal ast kind");
+    meta.params.push_back(buildParam(param));
   }
 
   meta.returnType = buildTypeRef(symbol->returnType);
@@ -172,14 +170,18 @@ MethodMeta MetaBuilder::buildMethod(MethodSymbol *symbol) {
   return meta;
 }
 
-ParamMeta MetaBuilder::buildParam(Param *param) {
+ParamMeta MetaBuilder::buildParam(ParamSymbol *symbol) {
+  if (symbol == nullptr) {
+    Error::internal("parameter symbol is nullptr");
+  }
+
   ParamMeta meta;
 
-  meta.name = param->name;
-  meta.type = buildTypeRef(param->type->resolved);
+  meta.name = symbol->name;
+  meta.type = buildTypeRef(symbol->typeSymbol);
 
-  if (param->defaultValue.has_value()) {
-    meta.defaultValue = buildDefaultValue(param->defaultValue.value().get());
+  if (symbol->defaultValue != nullptr) {
+    meta.defaultValue = buildDefaultValue(symbol->defaultValue);
   }
 
   return meta;
@@ -192,6 +194,16 @@ DefaultValueMeta MetaBuilder::buildDefaultValue(Expr *expr) {
     meta.kind = DefaultValueKind::Literal;
     meta.literal = lit->resolvedLit;
     meta.resolvedType = buildTypeRef(expr->resolvedType);
+
+  } else if (auto unary = dynamic_cast<UnaryExpr *>(expr)) {
+    if (unary->right == nullptr) {
+      Error::internal("unary default value has null operand");
+    }
+
+    meta.kind = DefaultValueKind::Unary;
+    meta.resolvedType = buildTypeRef(expr->resolvedType);
+    meta.unaryOp = unary->tOp.text;
+    meta.args.push_back(buildDefaultValue(unary->right.get()));
 
   } else if (auto init = dynamic_cast<CallExpr *>(expr)) {
     if (init->callType != CallExpr::CallType::INIT_CALL) {

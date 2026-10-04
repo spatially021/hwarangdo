@@ -47,7 +47,7 @@ protected:
 
 class ParamSymbol : public ValueSymbol {
 public:
-  variant<std::monostate, LiteralExpr *, CallExpr *> defaultValue;
+  Expr *defaultValue;
 
 protected:
   void _anchor() override {};

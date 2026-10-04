@@ -64,10 +64,12 @@ private:
 private:
   llvm::GlobalVariable *rootGlobal = nullptr;
   llvm::StructType *hrdHandleTy = nullptr;
+  std::unordered_map<TypeSymbol *, llvm::GlobalVariable *> vtables;
 
 private:
   void buildTypes();
   void buildMethods();
+  void buildVTables();
 
   void declareRoots(Scope *rootScope);
 
@@ -109,7 +111,7 @@ private:
 
   vector<Cleanup> lowerArgs(vector<llvm::Value *> &args,
                             vector<MIRValue *> values, FuncContext &ctx);
-  llvm::Value *lowerReceiverPtr(MIRPlace *place, FuncContext &ctx);
+  pair<llvm::Value *, bool> lowerReceiverPtr(MIRPlace *place, FuncContext &ctx);
 
   void emitFuncBody(MIRFunction *func);
   string mangle(MethodSymbol *symbol);
@@ -157,6 +159,8 @@ private:
   llvm::AllocaInst *createEntryAlloca(llvm::Function *fn, llvm::Type *ty,
                                       llvm::StringRef name);
 
+  llvm::Function *getVTableFunction(TypeSymbol *type, MethodSymbol *method);
+
   llvm::Type *getType(TypeSymbol *type);
   llvm::Type *getLayoutType(TypeSymbol *type);
   llvm::Type *getFieldType(TypeSymbol *type);
@@ -194,6 +198,7 @@ private:
   bool isInt(TypeSymbol *type);
   bool isString(TypeSymbol *type);
   bool isClass(TypeSymbol *type);
+  bool isVirtual(MethodSymbol *symbol);
 
   llvm::Value *getSizeOf(llvm::Type *type);
   llvm::FunctionCallee getOrDeclareMalloc();
@@ -221,4 +226,15 @@ private:
   std::string getStringSuffix(TypeSymbol *type);
   bool needSelf(MIRFunction *func);
   bool needSelf(MethodSymbol *func);
+
+  unsigned getFieldIndex(TypeSymbol *owner, ValueSymbol *field);
+  llvm::GlobalVariable *getOrCreateVTable(TypeSymbol *type);
+  void emitVPtrInit(TypeSymbol *type, llvm::Value *object);
+
+  void buildGenericSubstitution(
+      GenericSymbol *generic,
+      std::unordered_map<GenericParamSymbol *, TypeSymbol *> &substitution);
+
+  TypeSymbol *getInstantiatedMethodOwner(TypeSymbol *type,
+                                         MethodSymbol *method);
 };

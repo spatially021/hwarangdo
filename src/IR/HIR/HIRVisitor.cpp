@@ -9,6 +9,7 @@
 #include "hrd/SemanticAnalyzer/symbol/Symbol.h"
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include "hrd/util/Guard.h"
 #include <memory>
@@ -203,7 +204,7 @@ void HIRBuilder::visit(SuperExpr *expr) {
 
   auto *type = currentType->type;
 
-  exprResult = make_unique<HIRSelfExpr>(expr->span, HIRSelfKind::This, type,
+  exprResult = make_unique<HIRSelfExpr>(expr->span, HIRSelfKind::Super, type,
                                         type, currentType->base->type);
 }
 

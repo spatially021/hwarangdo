@@ -5,6 +5,7 @@
 #include "hrd/IR/HIR/HIRPattern.h"
 #include "hrd/IR/HIR/HIRStmt.h"
 #include "hrd/IR/HIR/HIRSymbol.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include "hrd/util/Guard.h"
 #include <memory>

@@ -1,3 +1,4 @@
+#include "hrd/SemanticAnalyzer/LayoutBuilder.h"
 #ifndef NDEBUG
 #define HRD_DEBUG 1
 #else
@@ -248,6 +249,18 @@ bool CompilerDriver::runSemantic() {
   }
 #endif
 
+  try {
+    analyzer.BuildVtable();
+  } catch (std::runtime_error &e) {
+#if HRD_DEBUG
+    cout << Color::RED << "error occur while vtable building\n";
+#endif
+    cout << Color::RESET << e.what() << "\n";
+    return false;
+  } catch (Failure &f) {
+    return false;
+  }
+
   VerifierContext vContext = {storage.program.get(), engine};
   Verifier verifier(vContext);
 
@@ -262,6 +275,9 @@ bool CompilerDriver::runSemantic() {
   } catch (Failure &f) {
     return false;
   }
+
+  LayoutBuilder builder = LayoutBuilder();
+  builder.build(storage.table.registry);
 
   return true;
 }

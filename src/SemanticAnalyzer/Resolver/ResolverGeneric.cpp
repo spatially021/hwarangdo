@@ -2,6 +2,7 @@
 #include "hrd/SemanticAnalyzer/Resolver.h"
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SourceSpan.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 
 void Resolver::checkSwitchValue(CaseAble *expr, SourceSpan &span) {
 

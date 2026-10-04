@@ -1,6 +1,7 @@
 
 #include "hrd/diagnostic/DiagnosticCatalog.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 
 #define DIAG(code, level, id, msg)                                             \

@@ -4,6 +4,7 @@
 #include "hrd/IR/llvmIR/llvmCodegen.h"
 #include "hrd/SemanticAnalyzer/symbol/MethodSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
+#include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/enums/TypeKind.h"
 #include "hrd/util/Error.h"
 #include <llvm/IR/DerivedTypes.h>
@@ -184,20 +185,23 @@ llvm::Type *llvmCodegen::getType(TypeSymbol *t) {
   if (t == nullptr) {
     Error::internal("typeSymbol is nullptr");
   }
-  if (auto g = dynamic_cast<GenericSymbol *>(t)) {
-    if (dynamic_cast<HandleSymbol *>(g->origin)) {
+
+  if (auto *generic = dynamic_cast<GenericSymbol *>(t)) {
+    if (dynamic_cast<HandleSymbol *>(generic->origin)) {
       return getHrdHandleType();
     }
-    return getOrCreateGeneric(g);
   }
 
-  if (t->kind == TypeKind::CLASS) {
+  if (isClass(t)) {
     return llvm::PointerType::getUnqual(context);
+  }
+
+  if (auto *generic = dynamic_cast<GenericSymbol *>(t)) {
+    return getOrCreateGeneric(generic);
   }
 
   return getLayoutType(t);
 }
-
 llvm::Type *llvmCodegen::getLayoutType(TypeSymbol *t) {
   if (auto *generic = dynamic_cast<GenericSymbol *>(t)) {
     if (dynamic_cast<HandleSymbol *>(generic->origin)) {
@@ -226,7 +230,7 @@ llvm::Type *llvmCodegen::getLayoutType(TypeSymbol *t) {
 }
 
 llvm::Type *llvmCodegen::getFieldType(TypeSymbol *type) {
-  if (type->kind == TypeKind::CLASS) {
+  if (isClass(type)) {
     Error::internal("class observer cannot be stored as field");
   }
 
@@ -467,8 +471,80 @@ llvm::Function *llvmCodegen::createFuncShell(MethodSymbol *symbol) {
 }
 
 bool llvmCodegen::isClass(TypeSymbol *type) {
-  if (auto gen = dyn_cast<GenericSymbol>(type)) {
-    return gen->origin->kind == TypeKind::CLASS;
+  return type->base()->kind == TypeKind::CLASS;
+}
+
+unsigned llvmCodegen::getFieldIndex(TypeSymbol *owner, ValueSymbol *field) {
+  unsigned index = field->index;
+
+  if (isClass(owner)) {
+    ++index;
   }
-  return type->kind == TypeKind::CLASS;
+
+  return index;
+};
+
+TypeSymbol *llvmCodegen::getInstantiatedMethodOwner(TypeSymbol *type,
+                                                    MethodSymbol *method) {
+
+  auto *targetOwner = method->owner;
+
+  // non generic
+  if (auto *obj = dyn_cast<ObjectType>(type)) {
+    for (auto *current = obj; current != nullptr; current = current->base) {
+      if (current == targetOwner) {
+        return current;
+      }
+    }
+
+    Error::internal("method owner is not in inheritance chain: " +
+                    method->name);
+  }
+
+  auto *generic = dyn_cast<GenericSymbol>(type);
+  if (generic == nullptr) {
+    Error::internal("illegal method owner lookup: " + method->name);
+  }
+
+  /*
+   * F<int> 기준으로 모든 상속 generic parameter를 concrete type으로 만든다.
+   *
+   * F.T -> int
+   * E.T -> int
+   * D.T -> int
+   */
+  std::unordered_map<GenericParamSymbol *, TypeSymbol *> substitution;
+  buildGenericSubstitution(generic, substitution);
+
+  auto *current = dyn_cast<ObjectType>(generic->origin);
+
+  while (current != nullptr) {
+    if (current == targetOwner) {
+      auto &params = current->getGenericParams();
+
+      if (params.empty()) {
+        return current;
+      }
+
+      std::vector<TypeSymbol *> args;
+      args.reserve(params.size());
+
+      for (auto *param : params) {
+        auto it = substitution.find(param);
+
+        if (it == substitution.end()) {
+          Error::internal("generic method owner param not resolved: " +
+                          param->name);
+        }
+
+        args.push_back(it->second);
+      }
+
+      return table.registry.getOrCreateGeneric(current, args);
+    }
+
+    current = current->base;
+  }
+
+  Error::internal("method owner is not in inheritance chain: " + method->name);
 }

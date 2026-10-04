@@ -6,12 +6,10 @@
 #include "hrd/Recover/BuilderRecover.h"
 #include "hrd/SemanticAnalyzer/SymbolTable/SymbolTable.h"
 #include "hrd/SemanticAnalyzer/symbol/GenericOwner.h"
-#include "hrd/SourceSpan.h"
 #include "hrd/compiler/CompilerContexts.h"
 #include "hrd/diagnostic/DiagnosticEngine.h"
 #include <cassert>
 #include <memory>
-#include <vector>
 
 class Builder : public ASTVisitor {
 public:
@@ -25,19 +23,7 @@ public:
 #include "../AST/ASTNodeList.def"
 #undef AST_NODE
 
-  inline void linkRoot(bool isCompile) {
-    if (table.main == nullptr && !isCompile) {
-      auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_S122);
-      dia.labels = {
-          {SourceSpan(), "main declaration was not found", true},
-      };
-      dia.helps = {
-          "declare exactly one Main class",
-      };
-      engine.emit(dia);
-      recover.recover();
-    }
-  }
+  void linkRoot(bool isCompile);
 
 private:
   unique_ptr<TypeSymbol> topLevel;

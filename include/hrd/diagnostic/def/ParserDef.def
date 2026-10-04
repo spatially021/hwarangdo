@@ -836,3 +836,13 @@ DIAG(HRD_P076,
      Error,
      "extern link name must be a string literal",
      "HRD-P076")
+
+//=============================================================================
+// Trigger
+//-----------------------------------------------------------------------------
+// A world.spawn expression is not followed by a valid type name.
+//=============================================================================
+DIAG(HRD_P077,
+     Error,
+     "expected type name after 'world.spawn'",
+     "HRD-P077")

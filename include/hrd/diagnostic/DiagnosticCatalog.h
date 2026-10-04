@@ -3,6 +3,8 @@
 #include "Diagnostic.h"
 #include <unordered_map>
 
+enum class DiagnosticCode;
+
 class DiagnosticCatalog {
 public:
   static const Diagnostic &get(DiagnosticCode code);

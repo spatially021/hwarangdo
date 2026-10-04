@@ -6,8 +6,11 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SourceSpan.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
+#include "hrd/enums/Casting.h"
 #include "hrd/util/Error.h"
 #include "hrd/util/TypeResolver.h"
+#include <cstddef>
 
 std::string Helper::apIntToString(const llvm::APInt &value) {
   llvm::SmallString<32> buffer;
@@ -493,6 +496,33 @@ pair<bool, CastingResultKind> Helper::canImplicitlyConvert(TypeSymbol *from,
   if (from == to) {
     return {true, CastingResultKind::None};
   }
+
+  {
+    auto gen1 = dyn_cast<GenericSymbol>(from);
+    auto gen2 = dyn_cast<GenericSymbol>(to);
+    if (gen1 != nullptr && gen2 != nullptr) {
+      if ((isa<HandleSymbol>(gen1->origin) &&
+           isa<HandleSymbol>(gen2->origin))) {
+        return canImplicitlyConvert(gen1->args[0], gen2->args[0]);
+      }
+
+      if (!canImplicitlyConvert(gen1->origin, gen2->origin).first) {
+        return {false, CastingResultKind::Unmatched};
+      }
+
+      if (gen1->args.size() >= gen2->args.size()) {
+        for (size_t i = 0; i < gen2->args.size(); ++i) {
+          if (gen1->args[i] != gen2->args[i]) {
+            return {false, CastingResultKind::Unmatched};
+          }
+        }
+      } else {
+        return {false, CastingResultKind::Unmatched};
+      }
+      return {true, CastingResultKind::None};
+    }
+  }
+
   if (auto obj = dyn_cast<ObjectType>(from)) {
     for (auto *type = obj; type != nullptr; type = type->base) {
       if (type == to) {
@@ -552,4 +582,24 @@ pair<bool, CastingResultKind> Helper::canImplicitlyConvert(TypeSymbol *from,
   }
 
   return {false, CastingResultKind::Unmatched};
+}
+
+DefaultResolved Helper::resolveDefaultExpr(Expr *expr) {
+  if (expr == nullptr) {
+    return std::monostate{};
+  }
+
+  if (auto *literal = dynamic_cast<LiteralExpr *>(expr)) {
+    return literal;
+  }
+
+  if (auto *call = dynamic_cast<CallExpr *>(expr)) {
+    return call;
+  }
+
+  if (auto *unary = dynamic_cast<UnaryExpr *>(expr)) {
+    return unary;
+  }
+
+  Error::internal(expr->span, "illegal default value expression kind");
 }

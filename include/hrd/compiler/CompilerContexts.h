@@ -60,6 +60,11 @@ struct BuilderContext {
   DiagnosticEngine &engine;
 };
 
+struct InheritanceLinkerContext {
+  SymbolTable &table;
+  DiagnosticEngine &engine;
+};
+
 struct LinkerContext {
   SymbolTable &table;
   DiagnosticEngine &engine;

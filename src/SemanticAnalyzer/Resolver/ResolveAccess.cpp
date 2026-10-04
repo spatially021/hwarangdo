@@ -2,6 +2,7 @@
 #include "hrd/SemanticAnalyzer/Resolver.h"
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 
 void Resolver::visit(ArrayAccessExpr *expr) {
   expr->object->accept(this);

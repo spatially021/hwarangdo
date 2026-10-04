@@ -4,6 +4,7 @@
 #include "hrd/SourceSpan.h"
 #include "hrd/Token.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include <memory>
 #include <string>
@@ -192,6 +193,21 @@ Ptr Parser::postfix() {
         if (check(TKind::IDENTIFIER) && peek().text == "spawn") {
           advance(); // spawn 처리
 
+          if (!isTypeToken(peek().kind)) {
+            auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_P077);
+            dia.labels = {
+                {peek().span, "expected a type name here", true},
+            };
+            dia.notes = {
+                "'world.spawn' requires the entity type to spawn",
+            };
+            dia.helps = {
+                "add a valid type name after 'world.spawn'",
+            };
+            engine.emit(dia);
+            recover.recover();
+          }
+
           TypeNode::Ptr type = parseType();
           std::vector<Expr::Ptr> args = parseCallArgs();
 
@@ -263,6 +279,15 @@ Ptr Parser::postfix() {
           engine.emit(dia);
           recover.recover();
         }
+      }
+
+      if (check(TKind::INIT)) {
+        Token member = advance(); // init처리
+        auto end = previous();
+
+        expr = make_shared<MemberExpr>(makeSpan(expr->span, end.span), expr,
+                                       member.text);
+        continue;
       }
 
       Token member = consume(TKind::IDENTIFIER, DiagnosticCode::HRD_P054,

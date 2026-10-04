@@ -5,6 +5,7 @@
 #include "hrd/SourceSpan.h"
 #include "hrd/Token.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include <memory>
 #include <optional>
@@ -49,7 +50,7 @@ Ptr Parser::ifStmt() {
       condition, thenBranch, elseBranch);
 }
 
-Ptr Parser::blockStmt() {
+shared_ptr<BlockStmt> Parser::blockStmt() {
   Token t = peek();
   vector<Ptr> s;
   while (!check(TKind::RIGHT_BRACE) && !isAtEnd()) {

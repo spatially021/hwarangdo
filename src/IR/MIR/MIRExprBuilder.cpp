@@ -208,11 +208,12 @@ unique_ptr<MIRValue> MIRBuilder::lowerCall(HIRMethodCallExpr *expr) {
   for (auto &a : expr->args) {
     args.push_back(lowerExpr(a.get()));
   }
+  auto receiver =
+      expr->receiver == nullptr ? nullptr : lowerExpr(expr->receiver.get());
 
-  return make_unique<MIRCallExpr>(
-      expr->receiver == nullptr ? nullptr : lowerExpr(expr->receiver.get()),
-      std::move(args), expr->genericArgs, expr->method, expr->type,
-      expr->substitution);
+  return make_unique<MIRCallExpr>(std::move(receiver), std::move(args),
+                                  expr->genericArgs, expr->method, expr->type,
+                                  expr->substitution);
 }
 
 unique_ptr<MIRValue> MIRBuilder::lowerSpawn(HIRSpawnExpr *expr) {
@@ -249,10 +250,11 @@ unique_ptr<MIRValue> MIRBuilder::lowerVariantValue(HIRVariantValueExpr *expr) {
 }
 
 unique_ptr<MIRValue> MIRBuilder::lowerSelf(HIRSelfExpr *expr) {
+  auto param = make_unique<MIRParamPlace>(currentFunc->symbol->selfReceiver,
+                                          expr->selfKind == HIRSelfKind::Super);
   return make_unique<MIRLoad>(
-      make_unique<MIRParamPlace>(currentFunc->symbol->selfReceiver),
-      expr->selfKind == HIRSelfKind::Super ? expr->accessType
-                                           : expr->ownerType);
+      std::move(param), expr->selfKind == HIRSelfKind::Super ? expr->accessType
+                                                             : expr->ownerType);
 }
 
 unique_ptr<MIRValue> MIRBuilder::lowerRuntime(HIRRuntimeCall *expr) {

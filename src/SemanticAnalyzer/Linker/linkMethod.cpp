@@ -8,6 +8,7 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/compiler/CompilerContexts.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include "hrd/util/Guard.h"
 #include "hrd/util/Helper.h"
@@ -50,6 +51,8 @@ void Linker::visit(FuncDecl *decl) {
     recover.recover();
   }
 
+  // Linker::visit(FuncDecl) self 생성 직전
+
   unique_ptr<ValueSymbol> selfReceiver = make_unique<ValueSymbol>();
   selfReceiver->typeSymbol = currentType;
   selfReceiver->name = decl->name + "self";
@@ -71,6 +74,15 @@ void Linker::visit(InitDecl *decl) {
     p->symbol->typeSymbol = p->type->resolved;
     decl->methodSymbol->params.push_back(p->symbol);
   }
+
+  unique_ptr<ValueSymbol> selfReceiver = make_unique<ValueSymbol>();
+  selfReceiver->typeSymbol = currentType;
+  selfReceiver->name = decl->name + "self";
+  auto rawSelf = selfReceiver.get();
+
+  table.registry.addSelf(std::move(selfReceiver));
+  decl->methodSymbol->selfReceiver = rawSelf;
+
   decl->body->accept(this);
 }
 
@@ -90,15 +102,7 @@ void Linker::visit(TraitSig *sig) {
 void Linker::visit(Param *param) {
   param->type->accept(this);
   param->symbol->typeSymbol = param->type->resolved;
-  if (param->defaultValue.has_value()) {
-    auto expr = param->defaultValue.value().get();
-
-    if (auto lit = dynamic_cast<LiteralExpr *>(expr)) {
-      param->symbol->defaultValue = lit;
-    } else if (auto call = dynamic_cast<CallExpr *>(expr)) {
-      param->symbol->defaultValue = call;
-    } else {
-      Error::internal(param->span, "illegal defaultValue ast kind");
-    }
+  if (param->defaultValue) {
+    param->symbol->defaultValue = param->defaultValue->get();
   }
 }

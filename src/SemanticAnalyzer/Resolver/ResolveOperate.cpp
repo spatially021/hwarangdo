@@ -2,6 +2,7 @@
 #include "hrd/SemanticAnalyzer/symbol/SymbolHelper.h"
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/diagnostic/Diagnostic.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 
 void Resolver::visit(UnaryExpr *expr) {

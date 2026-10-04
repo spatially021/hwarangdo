@@ -159,3 +159,23 @@ DIAG(HRD_S140,
      Error,
      "generic argument count does not match target type",
      "HRD-S140")
+
+//=============================================================================
+// Trigger
+//-----------------------------------------------------------------------------
+// A class declaration specifies a base type that is not a class.
+//=============================================================================
+DIAG(HRD_S143,
+     Error,
+     "class can only inherit from another class",
+     "HRD-S143")
+
+//=============================================================================
+// Trigger
+//-----------------------------------------------------------------------------
+// A non-generic type attempts to inherit from a generic base type.
+//=============================================================================
+DIAG(HRD_S148,
+     Error,
+     "non-generic type cannot inherit from a generic base type",
+     "HRD-S148")

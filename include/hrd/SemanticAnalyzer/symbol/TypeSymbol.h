@@ -6,6 +6,7 @@
 #include "hrd/Inputs.h"
 #include "hrd/SemanticAnalyzer/symbol/GenericOwner.h"
 #include "hrd/SemanticAnalyzer/symbol/MethodSymbol.h"
+#include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 #include "hrd/SourceSpan.h"
 #include "hrd/enums/StorageKind.h"
 #include "hrd/enums/TypeKind.h"
@@ -71,12 +72,17 @@ public:
 protected:
   void _anchor() override {};
 };
+struct LayoutField {
+  ValueSymbol *symbol = nullptr;
+  TypeSymbol *type = nullptr;
+};
 
 class ObjectType : public TypeSymbol {
 public:
   Scope *memberScope = nullptr;
 
   vector<ValueSymbol *> fields;
+  vector<LayoutField> layoutFields;
 
   uint32_t fieldCount = 0;
 
@@ -94,6 +100,9 @@ public:
   unique_ptr<MethodSymbol> onDestroy = nullptr;
 
   vector<MethodSymbol *> inits;
+
+  std::vector<MethodSymbol *> vtable;
+  bool dispatchBuilt = false;
 
   ObjectType(TypeKind k) : TypeSymbol() {
     if (k == TypeKind::STRUCT || k == TypeKind::CLASS) {
@@ -117,6 +126,7 @@ public:
   bool addInit(unique_ptr<MethodSymbol> symbol);
 
   vector<MethodSymbol *> &getInits() { return inits; }
+  unordered_map<GenericParamSymbol *, GenericParamSymbol *> genericParamMap;
 
 private:
   vector<std::unique_ptr<MethodSymbol>> initOwn;

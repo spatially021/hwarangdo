@@ -50,8 +50,10 @@ llvm::Function *llvmCodegen::emitDefaultDestroy(TypeSymbol *ty) {
           isGeneric ? resolveGenericType(field->typeSymbol, substitution)
                     : field->typeSymbol;
 
+      auto index = getFieldIndex(objectType, field);
+
       auto *fieldPtr =
-          builder.CreateStructGEP(layoutTy, self, field->index, field->name);
+          builder.CreateStructGEP(layoutTy, self, index, field->name);
 
       if (!needsDestroy(fieldType)) {
         continue;
@@ -170,9 +172,9 @@ void llvmCodegen::emitFieldZeroInit(TypeSymbol *owner, llvm::Value *self) {
     auto *fieldType = isGeneric
                           ? resolveGenericType(field->typeSymbol, substitution)
                           : field->typeSymbol;
-
-    auto *fieldPtr = builder.CreateStructGEP(layoutTy, self, field->index,
-                                             field->name + ".zero");
+    auto index = getFieldIndex(objectType, field);
+    auto *fieldPtr =
+        builder.CreateStructGEP(layoutTy, self, index, field->name + ".zero");
 
     if (needsDestroy(fieldType)) {
 

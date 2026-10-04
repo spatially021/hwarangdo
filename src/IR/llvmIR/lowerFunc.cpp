@@ -14,12 +14,15 @@ void llvmCodegen::buildMethods() {
       auto *fn = llvm::Function::Create(
           fnType, llvm::GlobalValue::ExternalLinkage,
           mangleType(m->owner) + "default.init.field", llvmModule.get());
+
       defaultInits.emplace(m->owner, fn);
       continue;
     }
+
     if (m->symbol->isGenericDecl) {
       continue;
     }
+
     auto fn = createFuncShell(m->symbol);
     funcs.emplace(m->symbol, fn);
   }
@@ -42,6 +45,7 @@ void llvmCodegen::buildMethods() {
       ParamMap params;
       std::vector<Cleanup> cleanupStack;
       std::unordered_set<llvm::Value *> canceledCleanups;
+
       auto argIt = fn->arg_begin();
 
       llvm::Argument *self = &*argIt++;
@@ -49,6 +53,28 @@ void llvmCodegen::buildMethods() {
 
       FuncContext ctx = {fn,   blocks,   locals,       params,
                          self, m->owner, cleanupStack, canceledCleanups};
+
+      /*
+       * 부모 default init은 현재 타입보다 먼저 실행한다.
+       *
+       * A <- B <- C 라면
+       *
+       * C.defaultInit()
+       *   -> B.defaultInit()
+       *      -> A.defaultInit()
+       *
+       * 순서로 재귀적으로 호출되어 최종 실행 순서는
+       * A -> B -> C가 된다.
+       */
+      if (auto *object = dyn_cast<ObjectType>(m->owner)) {
+        if (object->base != nullptr) {
+          auto baseInit = defaultInits.find(object->base);
+
+          if (baseInit != defaultInits.end()) {
+            builder.CreateCall(baseInit->second, {self});
+          }
+        }
+      }
 
       emitFieldZeroInit(m->owner, self);
 
@@ -63,9 +89,11 @@ void llvmCodegen::buildMethods() {
 
       continue;
     }
+
     if (m->symbol->isGenericDecl) {
       continue;
     }
+
     if (!m->symbol->isExtern) {
       emitFuncBody(m.get());
     }

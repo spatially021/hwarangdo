@@ -104,16 +104,7 @@ unique_ptr<HIRValueExpr> HIRBuilder::lowerCallArg(Expr *expr,
   assert(expr);
 
   if (dynamic_cast<DefaultValueExpr *>(expr)) {
-    if (get_if<std::monostate>(&param->defaultValue)) {
-      Error::internal(expr->span, "parameter has no default value");
-    }
-    if (auto lit = get_if<LiteralExpr *>(&param->defaultValue)) {
-      return lowerValue(*lit);
-    }
-    if (auto call = get_if<CallExpr *>(&param->defaultValue)) {
-      return lowerValue(*call);
-    }
-    Error::internal(expr->span, "unknown default value");
+    return lowerValue(param->defaultValue);
   }
 
   return lowerValue(expr);

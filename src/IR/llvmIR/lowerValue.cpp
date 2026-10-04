@@ -4,6 +4,8 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/enums/Operator.h"
 #include "hrd/util/Error.h"
+#include <cstdint>
+#include <iostream>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Type.h>
@@ -547,44 +549,61 @@ LoweredValue llvmCodegen::lowerCastExpr(MIRCastExpr *expr, FuncContext &ctx) {
 LoweredValue llvmCodegen::lowerCallExpr(MIRCallExpr *expr, FuncContext &ctx) {
   llvm::Function *callee = nullptr;
 
-  TypeSymbol *owner = nullptr;
-  GenericSymbol *genericOwner = nullptr;
+  TypeSymbol *receiverType = nullptr;
 
   if (expr->base != nullptr) {
-    owner = resolveType(expr->base->type, ctx);
-    genericOwner = dynamic_cast<GenericSymbol *>(owner);
+    receiverType = resolveType(expr->base->type, ctx);
   } else {
-    owner = ctx.selfType;
+    receiverType = ctx.selfType;
   }
 
-  if (genericOwner == nullptr) {
-    if (auto *selfGeneric = dynamic_cast<GenericSymbol *>(ctx.selfType)) {
-      if (expr->method->owner == selfGeneric->origin) {
-        genericOwner = selfGeneric;
-        owner = selfGeneric;
-      }
-    }
+  if (receiverType == nullptr) {
+    Error::internal("call receiver type is nullptr");
   }
+
+  TypeSymbol *owner = receiverType;
+
+  /*
+   * Generic inheritance에서는 receiver specialization과
+   * method implementation owner specialization이 다를 수 있다.
+   *
+   * F<int>.foo()
+   * receiver = F<int>
+   * method owner = E
+   * actual implementation owner = E<int>
+   */
+  if (isClass(receiverType) && dyn_cast<MainSymbol>(receiverType) == nullptr) {
+    owner = getInstantiatedMethodOwner(receiverType, expr->method);
+  }
+
+  auto *genericOwner = dynamic_cast<GenericSymbol *>(owner);
 
   if (genericOwner != nullptr) {
-    // Generic owner specialization의 method들을 생성/cache.
     getOrCreateGeneric(genericOwner);
   }
 
   bool isGenericDecl = genericOwner != nullptr || expr->method->isGenericDecl;
 
   GenericMethodKey key(owner, expr->method, expr->genericArgs);
-  MethodContext mctx = {isGenericDecl, isGenericDecl ? &key : nullptr,
-                        isGenericDecl ? &expr->substitution : nullptr};
+
+  MethodContext mctx = {
+      isGenericDecl,
+      isGenericDecl ? &key : nullptr,
+      isGenericDecl ? &expr->substitution : nullptr,
+  };
 
   callee = getOrCreateFunc(expr->method, mctx);
 
   std::vector<llvm::Value *> args;
 
   // self
-  if (needSelf(expr->method)) {
+  bool isSuper = false;
+  bool hasSelf = needSelf(expr->method);
+  if (hasSelf) {
     if (auto *l = dynamic_cast<MIRLoad *>(expr->base.get())) {
-      args.push_back(lowerReceiverPtr(l->place.get(), ctx));
+      auto receiver = lowerReceiverPtr(l->place.get(), ctx);
+      args.push_back(receiver.first);
+      isSuper = receiver.second;
     } else {
       Error::internal("fail to get receiver");
     }
@@ -598,8 +617,44 @@ LoweredValue llvmCodegen::lowerCallExpr(MIRCallExpr *expr, FuncContext &ctx) {
   }
 
   auto out = lowerArgs(args, values, ctx);
+  llvm::CallInst *call = nullptr;
 
-  auto call = builder.CreateCall(callee, args);
+  bool isV = isVirtual(expr->method) && !isSuper && hasSelf;
+
+  if (isV) {
+    if (args.empty()) {
+      std::cerr << "virtual call without receiver: "
+                << expr->method->owner->name << "." << expr->method->name
+                << ", needSelf=" << needSelf(expr->method) << "\n";
+
+      Error::internal("virtual call requires receiver");
+    }
+    if (expr->method->virtualSlot == SIZE_MAX) {
+      Error::internal("virtual method has no vtable slot: " +
+                      expr->method->name);
+    }
+
+    auto *receiver = args[0];
+
+    auto *layoutTy = getLayoutType(owner);
+
+    // object field 0 = vptr
+    auto *vptrAddr =
+        builder.CreateStructGEP(layoutTy, receiver, 0, "vptr.addr");
+
+    auto *vptr = builder.CreateLoad(builder.getPtrTy(), vptrAddr, "vptr");
+
+    auto slot = expr->method->virtualSlot;
+
+    auto *slotPtr = builder.CreateInBoundsGEP(
+        builder.getPtrTy(), vptr, builder.getInt64(slot), "vtable.slot");
+
+    auto *fnPtr = builder.CreateLoad(builder.getPtrTy(), slotPtr, "virtual.fn");
+
+    call = builder.CreateCall(callee->getFunctionType(), fnPtr, args);
+  } else {
+    call = builder.CreateCall(callee, args);
+  }
 
   for (auto &o : out) {
     builder.CreateCall(defaultDestroys.at(o.type), {o.addr});

@@ -1224,3 +1224,47 @@ DIAG(HRD_S141,
      Error,
      "declaration shadows a generic parameter",
      "HRD-S141")
+
+//=============================================================================
+// Trigger
+//-----------------------------------------------------------------------------
+// A generic method attempts to participate in method inheritance or overriding.
+//=============================================================================
+DIAG(HRD_S144,
+     Error,
+     "generic methods cannot be inherited or overridden",
+     "HRD-S144")
+
+//=============================================================================
+// Trigger
+//-----------------------------------------------------------------------------
+// A constructor invokes base initialization even though the declaring type
+// does not have a base class.
+//=============================================================================
+DIAG(HRD_S145,
+     Error,
+     "base initializer requires a base class",
+     "HRD-S145")
+
+//=============================================================================
+// Trigger
+//-----------------------------------------------------------------------------
+// A super.init(...) call appears in an initializer but is not the first
+// statement of that initializer.
+//=============================================================================
+DIAG(HRD_S146,
+     Error,
+     "super.init() must be the first statement of an initializer",
+     "HRD-S146")
+
+//=============================================================================
+// Trigger
+//-----------------------------------------------------------------------------
+// A derived generic type maps its generic parameters to the base type in an
+// order that does not preserve the base type's parameter order, or places
+// child-only generic parameters before inherited generic parameters.
+//=============================================================================
+DIAG(HRD_S147,
+     Error,
+     "base generic parameter order must be preserved",
+     "HRD-S147")

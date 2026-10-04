@@ -4,6 +4,8 @@ enum class DiagnosticCode {
 
   HRD_D001,
   HRD_D002,
+  HRD_D003,
+
   HRD_L001,
   HRD_L002,
   HRD_L003,

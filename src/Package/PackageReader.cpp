@@ -1,11 +1,15 @@
 #include "hrd/Package/PackageReader.h"
+#include "hrd/compiler/LibInfo.h"
 
 #include <cstring>
 #include <iostream>
 #include <string>
 
 #include <toml++/toml.hpp>
+#include <vector>
 
+PackageReader::PackageReader(std::unordered_set<LibInfo, LibInfoHash> &depen)
+    : dependencies(depen) {}
 PackageReader::~PackageReader() { close(); }
 
 bool PackageReader::open(const fs::path &path) {
@@ -107,9 +111,7 @@ std::optional<PackageManifest> PackageReader::readManifest() const {
     }
 
     const auto name = (*package)["name"].value<std::string>();
-
     const auto developer = (*package)["developer"].value<std::string>();
-
     const auto version = (*package)["version"].value<std::string>();
 
     if (!name || name->empty()) {
@@ -133,11 +135,60 @@ std::optional<PackageManifest> PackageReader::readManifest() const {
     result.package.developer = *developer;
     result.package.version = *version;
 
+    std::unordered_set<LibInfo, LibInfoHash> loadedDependencies;
+
+    const auto *dependencyArray = manifest["dependency"].as_array();
+
+    if (dependencyArray != nullptr) {
+      loadedDependencies.reserve(dependencyArray->size());
+
+      for (const auto &entry : *dependencyArray) {
+        const auto *dependency = entry.as_table();
+
+        if (dependency == nullptr) {
+          std::cerr << "invalid package manifest: dependency must be a table\n";
+          return std::nullopt;
+        }
+
+        const auto dependencyName = (*dependency)["name"].value<std::string>();
+
+        const auto dependencyDeveloper =
+            (*dependency)["developer"].value<std::string>();
+
+        const auto dependencyVersion =
+            (*dependency)["version"].value<std::string>();
+
+        if (!dependencyName || dependencyName->empty()) {
+          std::cerr << "invalid package manifest: dependency.name is missing\n";
+          return std::nullopt;
+        }
+
+        if (!dependencyDeveloper || dependencyDeveloper->empty()) {
+          std::cerr
+              << "invalid package manifest: dependency.developer is missing\n";
+          return std::nullopt;
+        }
+
+        if (!dependencyVersion || dependencyVersion->empty()) {
+          std::cerr
+              << "invalid package manifest: dependency.version is missing\n";
+          return std::nullopt;
+        }
+
+        loadedDependencies.emplace(LibInfo{
+            *dependencyName,
+            *dependencyDeveloper,
+            *dependencyVersion,
+        });
+      }
+    }
+
+    dependencies.merge(loadedDependencies);
+
     return result;
 
   } catch (const toml::parse_error &error) {
     std::cerr << "invalid package manifest: " << error.description() << '\n';
-
     return std::nullopt;
   }
 }

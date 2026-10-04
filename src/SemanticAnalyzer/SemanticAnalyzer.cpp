@@ -21,7 +21,8 @@
 
 SemanticAnalyzer::SemanticAnalyzer(SemanContext &context)
     : program(context.program), table(context.table), engine(context.engine),
-      isCompile(context.isCompile), recover(*this) {}
+      isCompile(context.isCompile), usedLibs(context.usedLibs), recover(*this) {
+}
 
 void SemanticAnalyzer::build() {
   BuilderContext context = {table, engine};
@@ -75,6 +76,7 @@ void SemanticAnalyzer::import() {
           Error::internal("fail to get module");
         }
         file = table.registry.getFile(m, importDecl->sPath);
+        usedLibs.emplace(m);
       } else {
         file = table.registry.getFile(importDecl->sPath);
       }

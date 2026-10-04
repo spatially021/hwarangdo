@@ -1,4 +1,5 @@
 #include "hrd/Package/PackageWriter.h"
+#include "hrd/util/Error.h"
 
 #include <fstream>
 #include <iostream>
@@ -18,7 +19,7 @@ bool addFileToArchive(mz_zip_archive &archive, const fs::path &source,
 
 } // namespace
 
-bool PackageWriter::write(const PackageWriteInput &input) {
+bool PackageWriter::write(PackageWriteInput &input) {
   if (!validateInput(input)) {
     return false;
   }
@@ -38,6 +39,14 @@ bool PackageWriter::write(const PackageWriteInput &input) {
   // manifest.toml은 패키징 중에만 필요한 임시 파일이다.
   //
   const fs::path manifestPath = outputDirectory / ".hlib-manifest.tmp.toml";
+
+  for (auto m : input.usedLibs) {
+    auto it = input.libInfos.find(m);
+    if (it == input.libInfos.end()) {
+      Error::internal("fail to find lib-info");
+    }
+    input.package.dependency.push_back(it->second);
+  }
 
   if (!writeManifest(input.package, manifestPath)) {
     return false;
@@ -168,7 +177,6 @@ bool PackageWriter::validateInput(const PackageWriteInput &input) const {
 
 bool PackageWriter::writeManifest(const PackageConfig &package,
                                   const fs::path &path) const {
-
   toml::table manifest{
       {
           "package",
@@ -179,6 +187,20 @@ bool PackageWriter::writeManifest(const PackageConfig &package,
           },
       },
   };
+
+  toml::array dependencies;
+
+  for (const auto &dependency : package.dependency) {
+    dependencies.push_back(toml::table{
+        {"name", dependency.name},
+        {"developer", dependency.developer},
+        {"version", dependency.version},
+    });
+  }
+
+  if (!dependencies.empty()) {
+    manifest.insert("dependency", std::move(dependencies));
+  }
 
   std::ofstream output(path);
 

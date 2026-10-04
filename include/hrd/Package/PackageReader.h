@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include <miniz.h>
@@ -14,7 +15,7 @@ namespace fs = std::filesystem;
 
 class PackageReader {
 public:
-  PackageReader() = default;
+  PackageReader(std::unordered_set<LibInfo, LibInfoHash> &dependencies);
   ~PackageReader();
 
   PackageReader(const PackageReader &) = delete;
@@ -41,6 +42,8 @@ private:
   readEntry(const std::string &entryName) const;
 
   bool hasEntry(const std::string &entryName) const;
+
+  std::unordered_set<LibInfo, LibInfoHash> &dependencies;
 
   mutable mz_zip_archive archive{};
   fs::path packagePath;

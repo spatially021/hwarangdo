@@ -2,10 +2,13 @@
 
 #include "CompilerOptions.h"
 #include "hrd/Inputs.h"
+#include "hrd/SemanticAnalyzer/Module.h"
 #include "hrd/compiler/CompilerInvocation.h"
 #include "hrd/compiler/CompilerStruct.h"
+#include "hrd/compiler/LibInfo.h"
 #include "hrd/diagnostic/DiagnosticEngine.h"
 #include <unordered_map>
+#include <unordered_set>
 
 class CompilerDriver {
 public:
@@ -20,7 +23,12 @@ private:
   CompilerInvocation invocation;
   std::vector<LoadedPackage> loadedPackages;
 
+  std::unordered_set<LibInfo, LibInfoHash> dependencies;
+
   std::unordered_map<std::string, ImportedModule> importedModules;
+  unordered_set<Module *> usedLibs;
+  unordered_map<Module *, LibInfo> libInfos;
+  unordered_set<LibInfo, LibInfoHash> libInfoSet;
 
   LibraryArtifacts makeLibraryArtifacts() const;
   bool writeLibraryArtifacts(const LibraryArtifacts &artifacts);

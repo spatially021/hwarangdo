@@ -1,4 +1,6 @@
-#include "hrd/SemanticAnalyzer/LayoutBuilder.h"
+#include "hrd/compiler/LibInfo.h"
+#include "hrd/diagnostic/DiagnosticCode.hpp"
+#include <optional>
 #ifndef NDEBUG
 #define HRD_DEBUG 1
 #else
@@ -22,6 +24,7 @@
 #include "hrd/MetaData/MetaData.h"
 #include "hrd/Parser.h"
 #include "hrd/SemanticAnalyzer.h"
+#include "hrd/SemanticAnalyzer/LayoutBuilder.h"
 #include "hrd/SemanticAnalyzer/Module.h"
 #include "hrd/SemanticAnalyzer/SymbolTable/SymbolTable.h"
 #include "hrd/SemanticAnalyzer/Verifier.h"
@@ -140,13 +143,15 @@ bool CompilerDriver::loadLib() {
     return false;
   }
 
-  for (auto lib : importedModules) {
+  for (auto &lib : importedModules) {
     auto name = lib.first;
     auto imported = lib.second;
 
     unique_ptr<Module> module = make_unique<Module>(name, imported.objectPath);
     auto raw = module.get();
-
+    auto info = LibInfo({imported.name, imported.developer, imported.name});
+    libInfos.emplace(raw, info);
+    libInfoSet.emplace(info);
     storage.modules.push_back(std::move(module));
     storage.table.registry.addModule(name, raw);
     ImportedContext ctx = {imported.meta,
@@ -169,6 +174,28 @@ bool CompilerDriver::loadLib() {
     }
   }
 
+  for (auto &info : dependencies) {
+
+    auto it = libInfoSet.find(info);
+    if (it == libInfoSet.end()) {
+
+      auto dia = engine.makeDiagnostic(DiagnosticCode::HRD_D003);
+      dia.labels = {
+          {nullopt, "this dependency requirement cannot be satisfied", true},
+      };
+      dia.notes = {
+          "the required dependency is missing or does not satisfy the "
+          "requested version",
+      };
+      dia.helps = {
+          "install a compatible dependency or update the dependency "
+          "requirement",
+      };
+      engine.emit(dia);
+      return false;
+    }
+  }
+
   return true;
 }
 
@@ -176,7 +203,7 @@ bool CompilerDriver::runSemantic() {
 
   storage.table.moudle = storage.module.get();
   SemanContext context = {storage.program.get(), storage.table, engine,
-                          invocation.options.isCompile};
+                          usedLibs, invocation.options.isCompile};
 
   SemanticAnalyzer analyzer(context);
 

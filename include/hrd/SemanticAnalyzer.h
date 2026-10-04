@@ -22,6 +22,7 @@ public:
   SymbolTable &table;
   DiagnosticEngine &engine;
   bool isCompile;
+  std::unordered_set<Module *> &usedLibs;
   SemanticAnalyzerRecover recover;
   void build();
   void import();

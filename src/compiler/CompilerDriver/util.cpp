@@ -40,13 +40,13 @@ bool CompilerDriver::writeLibraryArtifacts(const LibraryArtifacts &artifacts) {
 
 bool CompilerDriver::packageLibrary(const LibraryArtifacts &artifacts) {
 
-  PackageWriteInput input{
-      projectInput.config.package,
-      artifacts.object,
-      artifacts.meta,
-      artifacts.mir,
-      artifacts.package,
-  };
+  PackageWriteInput input{projectInput.config.package,
+                          artifacts.object,
+                          artifacts.meta,
+                          artifacts.mir,
+                          artifacts.package,
+                          libInfos,
+                          usedLibs};
 
   PackageWriter writer;
   return writer.write(input);

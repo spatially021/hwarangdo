@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <unordered_set>
 #include <vector>
 
 // AST
@@ -52,6 +53,7 @@ struct SemanContext {
   Program *program = nullptr;
   SymbolTable &table;
   DiagnosticEngine &engine;
+  std::unordered_set<Module *> &usedLibs;
   bool isCompile;
 };
 

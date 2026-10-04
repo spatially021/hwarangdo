@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hrd/compiler/LibInfo.h"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -34,6 +35,7 @@ struct PackageConfig {
   std::string name;
   std::string developer;
   std::string version;
+  std::vector<LibInfo> dependency;
 };
 
 struct ProjectConfig {

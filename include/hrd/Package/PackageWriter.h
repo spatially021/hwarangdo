@@ -1,7 +1,11 @@
 #pragma once
 
 #include "hrd/Inputs.h"
+#include "hrd/SemanticAnalyzer/Module.h"
+#include "hrd/compiler/LibInfo.h"
 #include <filesystem>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace fs = std::filesystem;
 
@@ -13,11 +17,14 @@ struct PackageWriteInput {
   fs::path mirPath;
 
   fs::path outputPath;
+
+  std::unordered_map<Module *, LibInfo> &libInfos;
+  std::unordered_set<Module *> &usedLibs;
 };
 
 class PackageWriter {
 public:
-  bool write(const PackageWriteInput &input);
+  bool write(PackageWriteInput &input);
 
 private:
   bool validateInput(const PackageWriteInput &input) const;

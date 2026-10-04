@@ -91,7 +91,7 @@ void CompilerDriver::readMeta(const std::filesystem::path &libPath) {
       continue;
     }
 
-    PackageReader package;
+    PackageReader package = PackageReader(dependencies);
 
     if (!package.open(entry.path())) {
       Error::meta(entry.path().string(), "failed to open package");
@@ -149,11 +149,11 @@ void CompilerDriver::readMeta(const std::filesystem::path &libPath) {
                   "failed to extract object file for module: " + moduleName);
     }
 
-    auto [it, inserted] =
-        importedModules.emplace(result.moduleName, ImportedModule{
-                                                       std::move(result.meta),
-                                                       objectPath,
-                                                   });
+    auto [it, inserted] = importedModules.emplace(
+        result.moduleName,
+        ImportedModule{std::move(result.meta), objectPath,
+                       manifest->package.name, manifest->package.developer,
+                       manifest->package.version});
 
     if (!inserted) {
       Error::meta(entry.path().string(),
@@ -182,7 +182,7 @@ bool CompilerDriver::loadMIR() {
     auto adapter = makeMIRSerializationAdapter(storage.table);
 
     for (const auto &loaded : loadedPackages) {
-      PackageReader package;
+      PackageReader package = PackageReader(dependencies);
 
       if (!package.open(loaded.packagePath)) {
         throw std::runtime_error("failed to open package: " +

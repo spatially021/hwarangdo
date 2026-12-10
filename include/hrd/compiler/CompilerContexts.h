@@ -5,25 +5,25 @@
 #include <vector>
 
 // AST
-class Program;
-class TokenStream;
+struct Program;
+struct TokenStream;
 class Expr;
 
 // IR
-class HIRProgram;
-class MIRProgram;
+struct HIRProgram;
+struct MIRProgram;
 
 // Compiler
-class InputSource;
+struct InputSource;
 
 // Metadata
 struct ModuleMeta;
 
 // Semantic Analyzer
-class Module;
+struct Module;
 class SymbolTable;
 class SymbolRegistry;
-struct Scope;
+class Scope;
 
 // Diagnostic
 class DiagnosticEngine;

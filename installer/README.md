@@ -1,6 +1,6 @@
 # HwarangDo Manager
 
-Java 21 / Gradle application for user-scoped installation, version selection, update, repair and removal of HwarangDo releases. The manager owns LLVM packages; it does not discover or use a system LLVM installation. No network addresses or artifact digests are hard-coded.
+Java 21 / Gradle application for user-scoped installation, version selection, update, repair and removal of HwarangDo releases. The manager owns LLVM packages; it does not discover or use a system LLVM installation. Only the official release index base address is built in; artifact addresses and SHA-256 digests are read from versioned manifests.
 
 ## Build
 
@@ -37,7 +37,7 @@ hrd-manager register-path | unregister-path | path
 hrd-manager self-update            # explicitly unsupported
 ```
 
-`HRD_MANAGER_HOME` overrides the default install root. `HRD_RELEASE_REPOSITORY` provides the repository URI; `--root` and `--repository` override environment defaults. Repository configuration is only needed for install and update. Repair uses the saved absolute artifact URI and hash, never re-resolves a release to a newer dependency.
+`HRD_MANAGER_HOME` overrides the default install root. The official repository is `https://raw.githubusercontent.com/spatially021/hwarangdo/release-index/` (built into the manager); `HRD_RELEASE_REPOSITORY` overrides it, and `--repository` takes precedence. `--root` overrides the environment root. Repository configuration is only needed for install and update. Repair uses the saved absolute artifact URI and hash, never re-resolves a release to a newer dependency.
 
 Windows native clients read the original UTF-16 command line through Win32 (rather than the narrow GraalVM arguments), preserving non-ASCII usernames, custom roots and compiler arguments. `scripts/test-native-windows.ps1` verifies the native binary end to end with a Unicode fixture root and computed local hashes.
 
@@ -47,7 +47,7 @@ Uninstalling the active version clears activation; use `use <version>` if anothe
 
 ## Release repository protocol (schema 1)
 
-The operator configures a trusted HTTPS repository (or `file:` directory URI for offline fixtures). The base URI must end in `/`. The manager does not assume GitHub release/tag naming. `index.toml` selects a stable version, and `releases/<version>.toml` pins precisely three package records for each platform. A package identity is `(type, version, platform)` and is immutable including its digest, URI, and archive format. A published release must not change its pins.
+The default official base is the `release-index` branch of `spatially021/hwarangdo`; override it with a trusted HTTPS repository (or `file:` directory URI for offline fixtures). The base URI must end in `/`. The official index links to GitHub Releases assets with absolute URLs. `index.toml` selects a stable version, and `releases/<version>.toml` pins precisely three package records for each platform. A package identity is `(type, version, platform)` and is immutable including its digest, URI, and archive format. A published release must not change its pins.
 
 `index.toml`:
 
@@ -85,11 +85,11 @@ Platform keys: `windows-x86_64`, `windows-aarch64`, `linux-x86_64`, `linux-aarch
 
 Archives contain **relative prefix contents** directly (no outer directory, no `./`, absolute paths, backslashes, traversal, special devices, symlinks, hardlinks, duplicates or Windows reserved names). Use package-specific archives: compiler contains `bin/hrd[.exe]`; SDK contains `share/hwarangdo/sdk.json`, runtime and `include/hwarangdo/hrd_runtime.h` as installed by CMake; LLVM contains `bin/clang++[.exe]` and required tools/libraries. Unix executables need executable archive modes. Repack official LLVM archives as HRD-owned packages with real files rather than links, verify executable loader paths and include the required Clang resource directory. Avoid overlapping compiler/SDK files. The manager validates SDK JSON target and compiler/SDK/LLVM version pins, runtime path and header. It refuses unrecognized SDK layouts. JUnit fixtures generate local ZIP archives and compute actual digests, without any real release URL.
 
-## Compiler compatibility (work HEAD bc65fa2)
+## Compiler compatibility
 
 * `cmake/Dependencies.cmake` finds LLVM CMake config and links `LLVM`; `cmake/Compiler.cmake` links the compiler against that interface. This does not prove the released binary will find a dynamic LLVM library at runtime. The packager must build against the pinned LLVM, choose static/dynamic linkage and verified loader/rpath layout.
-* `src/compiler/CompilerLinker.cpp` finds `clang++` by PATH and invokes it with objects/runtime/libraries; therefore the launcher selects the manager's exact LLVM via a process-local PATH prefix. Clang may still require OS linker, CRT, SDK and headers. Release package generation/real compiler invocation are separate responsibilities.
-* `src/compiler/CompilerSDK.cpp` derives its prefix from `/proc/self/exe`, then loads `<prefix>/share/hwarangdo/sdk.json`. Environment variables cannot override this. The manager assembles an immutable **combined execution prefix** from the separate compiler and SDK package objects; the actual compiler executable resides there. The compiler currently emits a compile-time `#error` outside Linux for executable path detection. The manager supports package lifecycle on all three OSes, but a real compiler build on Windows/macOS is blocked until the compiler itself supports those platforms. No C++/CMake/runtime source was modified.
+* The launcher sets `HRD_CLANGXX` to the exact managed compiler path and prepends its LLVM `bin` only to the child process PATH. The compiler honors this absolute path without PATH fallback when set; standalone compilers may still find `clang++` via PATH. The SDK manifest target is used for LLVM object generation and Clang linking. MSVC runtime packages use the static CRT. Clang may still require OS linker, CRT, SDK and headers.
+* `src/compiler/CompilerSDK.cpp` finds the executable through `GetModuleFileNameW` (Windows), `/proc/self/exe` (Linux), or `_NSGetExecutablePath` (macOS), then loads `<prefix>/share/hwarangdo/sdk.json`. The manager assembles an immutable **combined execution prefix** from separate compiler and SDK package objects. The SDK must match the native architecture and ABI; cross-compilation and incompatible MSVC/GNU SDKs are not supported.
 * Windows CRT/SDK MSVC vs GNU, Linux libc and target system libraries, and macOS SDK/system libraries and availability/licensing remain release prerequisites. `doctor` reports them as notes rather than claiming a successful compiler toolchain smoke test. The fake fixture validates package and launcher wiring only, not compiler functionality.
 
 ## Layout and transaction invariants
@@ -113,3 +113,16 @@ Opaque object IDs avoid in-place replacement of damaged releases and permit shar
 Each command locks the root. The transaction journals every new ID before allocation, downloads to staging, hashes, safely extracts, validates and atomically moves new objects into place. Only after every desired release is ready does the manager atomically replace installed TOML. On failure before commit, recovery marks only allocated, non-live objects for cleanup; on recovery after commit, it marks superseded unreferenced objects. Garbage records are durable before the journal is removed. `clean` removes only recorded UUID paths that are still unreferenced, never a directory just because its name resembles an object. Existing objects remain unchanged on failed update. `run` holds the process lock for the compiler's lifetime to prevent removing an in-use release. Atomic moves are required; no non-atomic fallback. Power-loss filesystem directory-entry durability depends on filesystem/platform, and malicious concurrent mutation by the same OS account is outside the trust model.
 
 There is no separate persistent archive cache: verified archives are transient staging files and clean removes abandoned staging via the journal. Repair downloads only missing/corrupt packages; it reconstructs a damaged prefix from healthy package objects. Integrity checks compare regular-file inventory/hash and required executable permissions; they do not certify empty directories or arbitrary file permissions. `doctor` does not execute untrusted downloaded binaries.
+
+## Publishing Windows development releases
+
+The current distribution is a Windows x86-64 development preview, not a production stable release; the schema-1 `stable` field selects the default installable release. Linux/macOS assets must be independently built and tested before being added to the index. Preview users need the matching MSVC CRT/Windows SDK/build tools; the LLVM package contains Clang, LLD, resource files and upstream notices, not Microsoft SDK files.
+
+```powershell
+# Set JAVA_HOME/GRAALVM_HOME to GraalVM 21, then from installer/:
+.\scripts\package-windows-release.ps1 -Version 0.0.1-dev.1
+```
+
+The script builds Compiler, SDK and Native Image, collects the redistributed third-party license notices, creates separate ZIP packages under `build/release-packages/<version>/assets/` at the repository root and produces a local repository manifest using real SHA-256 digests. Test an install through that local repository first. Then publish those assets in an immutable GitHub Release tagged with the exact source commit; copy the manifest to `release-index/releases/<version>.toml`, replacing its local URLs with the actual published asset URLs. Update `release-index/index.toml` last. Do not rewrite an already published package pin or use dummy digests. Keep `release-index` metadata separate from source changes.
+
+Download `hrd-manager-windows-x86_64.exe` from the release, and run `hrd-manager-windows-x86_64.exe install` without configuring a repository. After installation, `hrd-manager register-path` is optional.

@@ -1,6 +1,7 @@
 #include "hrd/Debugger/MIRDebugger/MIRGraphvizDebugger.h"
 #include <cctype>
-#include <cstdlib>
+#include "hrd/util/PlatformPath.h"
+#include <llvm/Support/Program.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -10,29 +11,32 @@ using namespace std;
 
 MIRGraphvizDebugger::MIRGraphvizDebugger(MIRProgram *p) : program(p) {}
 void MIRGraphvizDebugger::debug(const string &outDir) {
-  std::filesystem::create_directories(outDir);
-
-  for (auto &entry : std::filesystem::directory_iterator(outDir)) {
-    std::filesystem::remove(entry.path());
-  }
-
+  const auto directory = std::filesystem::u8path(outDir);
+  std::filesystem::create_directories(directory);
+  // Preserve unrelated files; overwrite only graph files emitted here.
+  std::size_t index = 0;
   for (auto &func : program->functions) {
     string name = functionName(func.get());
-    string dotPath = outDir + "/" + name + ".dot";
-    string svgPath = outDir + "/" + name + ".svg";
+    for (char &c : name) {
+      if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-'))
+        c = '_';
+    }
+    name = "function-" + std::to_string(index++) + "-" + name;
+    const string dotPath = hrd::pathUtf8(directory / (name + ".dot"));
+    const string svgPath = hrd::pathUtf8(directory / (name + ".svg"));
 
     debugFunction(func.get(), dotPath);
     renderSvg(dotPath, svgPath);
   }
 
-  string allDotPath = outDir + "/all.dot";
-  string allSvgPath = outDir + "/all.svg";
+  string allDotPath = hrd::pathUtf8(directory / "all.dot");
+  string allSvgPath = hrd::pathUtf8(directory / "all.svg");
   debugProgram(allDotPath);
   renderSvg(allDotPath, allSvgPath);
 }
 
 void MIRGraphvizDebugger::debugFunction(MIRFunction *func, const string &path) {
-  ofstream out(path);
+  ofstream out(std::filesystem::u8path(path));
 
   if (!out.is_open()) {
     cerr << "failed to open graphviz output: " << path << "\n";
@@ -146,28 +150,33 @@ string MIRGraphvizDebugger::escapeDot(const string &s) {
   return out;
 }
 
+namespace {
+void renderGraph(const string &dotPath, const string &outputPath,
+                 llvm::StringRef format) {
+  auto dot = llvm::sys::findProgramByName("dot");
+  if (!dot) {
+    cerr << "Graphviz dot not found; retaining DOT file: " << dotPath << '\n';
+    return;
+  }
+  const llvm::StringRef args[] = {*dot, format, dotPath, "-o", outputPath};
+  if (llvm::sys::ExecuteAndWait(*dot, args) != 0) {
+    cerr << "Graphviz render failed: " << dotPath << '\n';
+  }
+}
+} // namespace
+
 void MIRGraphvizDebugger::renderSvg(const string &dotPath,
                                     const string &svgPath) {
-  string cmd = "dot -Tsvg \"" + dotPath + "\" -o \"" + svgPath + "\"";
-  int result = std::system(cmd.c_str());
-
-  if (result != 0) {
-    cerr << "Graphviz render failed: " << cmd << "\n";
-  }
+  renderGraph(dotPath, svgPath, "-Tsvg");
 }
 
 void MIRGraphvizDebugger::renderPng(const string &dotPath,
-                                    const string &svgPath) {
-  string cmd = "dot -Tpng \"" + dotPath + "\" -o \"" + svgPath + "\"";
-  int result = std::system(cmd.c_str());
-
-  if (result != 0) {
-    cerr << "Graphviz render failed: " << cmd << "\n";
-  }
+                                    const string &pngPath) {
+  renderGraph(dotPath, pngPath, "-Tpng");
 }
 
 void MIRGraphvizDebugger::debugProgram(const string &path) {
-  ofstream out(path);
+  ofstream out(std::filesystem::u8path(path));
 
   if (!out.is_open()) {
     cerr << "failed to open graphviz output: " << path << "\n";

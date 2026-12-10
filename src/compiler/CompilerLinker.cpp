@@ -1,4 +1,7 @@
 #include "hrd/compiler/CompilerLinker.h"
+#include "hrd/util/PlatformPath.h"
+#include <llvm/Support/Process.h>
+#include <llvm/TargetParser/Triple.h>
 
 #include <iostream>
 
@@ -7,10 +10,23 @@
 
 bool CompilerLinker::link(const LinkInput &input) {
 
-  auto clang = llvm::sys::findProgramByName("clang++");
-
-  if (!clang) {
+  // A Manager-launched compiler must use its pinned LLVM, not a PATH fallback.
+  std::string clang;
+  if (auto managed = llvm::sys::Process::GetEnv("HRD_CLANGXX")) {
+    auto path = std::filesystem::u8path(*managed);
+    if (!path.is_absolute() || !std::filesystem::is_regular_file(path)) {
+      std::cerr << "error: invalid managed clang++ path\n";
+      return false;
+    }
+    clang = *managed;
+  } else if (auto found = llvm::sys::findProgramByName("clang++")) {
+    clang = *found;
+  } else {
     std::cerr << "error: clang++ was not found\n";
+    return false;
+  }
+  if (input.target.empty()) {
+    std::cerr << "error: SDK target is missing\n";
     return false;
   }
 
@@ -30,19 +46,24 @@ bool CompilerLinker::link(const LinkInput &input) {
 
   std::vector<std::string> storage;
 
-  storage.push_back(*clang);
-  storage.push_back(input.input.string());
-  storage.push_back(input.runtime.string());
+  storage.push_back(clang);
+  storage.push_back("--target=" + input.target);
+  if (llvm::Triple(input.target).isWindowsMSVCEnvironment()) {
+    // The supported MSVC SDK is built with the static CRT (/MT).
+    storage.push_back("-fms-runtime-lib=static");
+  }
+  storage.push_back(hrd::pathUtf8(input.input));
+  storage.push_back(hrd::pathUtf8(input.runtime));
 
   for (const auto &library : input.libraries) {
-    storage.push_back(library.string());
+    storage.push_back(hrd::pathUtf8(library));
   }
   for (const auto &natvie : input.natives) {
-    storage.push_back(natvie.string());
+    storage.push_back(hrd::pathUtf8(natvie));
   }
 
   storage.push_back("-o");
-  storage.push_back(input.output.string());
+  storage.push_back(hrd::pathUtf8(input.output));
 
   llvm::SmallVector<llvm::StringRef, 16> args;
   args.reserve(storage.size());
@@ -51,7 +72,7 @@ bool CompilerLinker::link(const LinkInput &input) {
     args.push_back(arg);
   }
 
-  const int result = llvm::sys::ExecuteAndWait(*clang, args);
+  const int result = llvm::sys::ExecuteAndWait(clang, args);
 
   if (result != 0) {
     std::cerr << "error: linker failed\n";

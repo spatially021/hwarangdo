@@ -7,6 +7,7 @@
 #include "hrd/SemanticAnalyzer/symbol/TypeSymbol.h"
 #include "hrd/SemanticAnalyzer/symbol/ValueSymbol.h"
 
+#include <filesystem>
 #include <functional>
 #include <iosfwd>
 #include <memory>
@@ -44,7 +45,7 @@ public:
 
   static void write(std::ostream &out, const MIRProgram &program,
                     const MIRSerializationAdapter &adapter);
-  static void writeFile(const std::string &path, const MIRProgram &program,
+  static void writeFile(const std::filesystem::path &path, const MIRProgram &program,
                         const MIRSerializationAdapter &adapter);
 };
 
@@ -54,5 +55,5 @@ public:
   read(std::istream &in, const MIRSerializationAdapter &adapter);
 
   static std::unique_ptr<MIRProgram>
-  readFile(const std::string &path, const MIRSerializationAdapter &adapter);
+  readFile(const std::filesystem::path &path, const MIRSerializationAdapter &adapter);
 };

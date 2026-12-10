@@ -17,6 +17,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
   )
 elseif(MSVC)
   add_compile_options(
+    /utf-8
     /W4
     /permissive-
   )

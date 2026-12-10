@@ -14,11 +14,9 @@ public interface PlatformAdapter {
     return List.of(
         switch (platform().os()) {
           case "windows" ->
-              "Compiler release requires matching Windows CRT/SDK and ABI; work SDKLocator has no"
-                  + " Windows implementation.";
+              "Compiler release requires matching Windows CRT/SDK and ABI.";
           case "macos" ->
-              "Compiler release requires macOS SDK/system libraries; work SDKLocator has no macOS"
-                  + " implementation.";
+              "Compiler release requires compatible macOS SDK/system libraries.";
           default ->
               "Compiler release requires compatible libc, C++ runtime and system linker/headers.";
         });
@@ -39,6 +37,7 @@ public interface PlatformAdapter {
     Map<String, String> env = pb.environment();
     String path = env.getOrDefault("PATH", "");
     env.put("PATH", llvm.resolve("bin") + File.pathSeparator + path);
+    env.put("HRD_CLANGXX", clang.toAbsolutePath().toString());
     if (platform().os().equals("linux"))
       env.put("LD_LIBRARY_PATH", llvm.resolve("lib") + File.pathSeparator + prefix.resolve("lib"));
     if (platform().os().equals("macos"))

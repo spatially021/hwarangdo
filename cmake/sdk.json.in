@@ -1,7 +1,7 @@
 {
-  "sdkVersion": "@PROJECT_VERSION@",
-  "compilerVersion": "@PROJECT_VERSION@",
-  "runtimeVersion": "@PROJECT_VERSION@",
+  "sdkVersion": "@HRD_SDK_VERSION@",
+  "compilerVersion": "@HRD_SDK_VERSION@",
+  "runtimeVersion": "@HRD_SDK_VERSION@",
   "llvmVersion": "@LLVM_PACKAGE_VERSION@",
   "target": "@HRD_TARGET_NAME@",
   "runtimeLibrary": "@HRD_RUNTIME_LIBRARY_NAME@",

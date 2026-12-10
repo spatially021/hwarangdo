@@ -14,7 +14,7 @@ class Decl;
 class Expr;
 class Scope;
 class Range;
-class HIRStmt;
+struct HIRStmt;
 using DeclPtr = shared_ptr<Decl>;
 using ExprPtr = shared_ptr<Expr>;
 

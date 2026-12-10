@@ -56,7 +56,8 @@ public:
 
   llvmCodegen(CodegenContext &context);
   void generate();
-  bool emitObject(const std::filesystem::path &outputPath);
+  bool emitObject(const std::filesystem::path &outputPath,
+                  const std::string &targetTriple);
 
 private:
   bool isCompile;

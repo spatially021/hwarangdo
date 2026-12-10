@@ -2,6 +2,7 @@
 #include "hrd/compiler/CompilerStruct.h"
 
 #include "hrd/Inputs.h"
+#include "hrd/util/PlatformPath.h"
 
 #include <algorithm>
 #include <fstream>
@@ -57,7 +58,12 @@ ProjectLoader::findSourceRoot(const fs::path &projectRoot) {
 bool ProjectLoader::loadConfig(const fs::path &manifestPath,
                                ProjectConfig &config) {
   try {
-    const toml::table manifest = toml::parse_file(manifestPath.string());
+    std::ifstream manifestFile(manifestPath, std::ios::binary);
+    if (!manifestFile) {
+      std::cerr << "failed to open project manifest: " << manifestPath << '\n';
+      return false;
+    }
+    const toml::table manifest = toml::parse(manifestFile);
 
     // Package
     const auto *package = manifest["package"].as_table();
@@ -125,7 +131,7 @@ bool ProjectLoader::collectSources(const fs::path &sourceRoot,
   for (const auto &path : paths) {
     InputSource source;
 
-    source.path = path;
+    source.path = hrd::pathUtf8(path);
     source.logicalPath = makeSourcePath(path, sourceRoot);
 
     if (!readTextFile(path, source.text)) {
@@ -149,7 +155,7 @@ SourcePath ProjectLoader::makeSourcePath(const fs::path &path,
   SourcePath result;
 
   for (const auto &part : relative) {
-    result.segments.push_back(part.string());
+    result.segments.push_back(hrd::pathUtf8(part));
   }
 
   return result;

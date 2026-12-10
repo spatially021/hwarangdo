@@ -1,5 +1,7 @@
 #include "hrd/Package/PackageWriter.h"
 #include "hrd/util/Error.h"
+#include "hrd/util/PlatformPath.h"
+#include <memory>
 
 #include <fstream>
 #include <iostream>
@@ -12,9 +14,14 @@ namespace {
 
 bool addFileToArchive(mz_zip_archive &archive, const fs::path &source,
                       const std::string &archiveName) {
-  return mz_zip_writer_add_file(&archive, archiveName.c_str(),
-                                source.string().c_str(), nullptr, 0,
-                                MZ_BEST_COMPRESSION) != 0;
+  std::error_code ec;
+  const auto size = fs::file_size(source, ec);
+  std::unique_ptr<std::FILE, decltype(&std::fclose)> file(
+      hrd::openFile(source, false), &std::fclose);
+  if (ec || !file) return false;
+  return mz_zip_writer_add_cfile(&archive, archiveName.c_str(), file.get(), size,
+                                 nullptr, nullptr, 0, MZ_BEST_COMPRESSION,
+                                 nullptr, 0, nullptr, 0) != 0;
 }
 
 } // namespace
@@ -54,12 +61,15 @@ bool PackageWriter::write(PackageWriteInput &input) {
 
   mz_zip_archive archive{};
   bool archiveInitialized = false;
+  std::unique_ptr<std::FILE, decltype(&std::fclose)> archiveFile(nullptr, &std::fclose);
 
   auto cleanup = [&]() {
     if (archiveInitialized) {
       mz_zip_writer_end(&archive);
+      archiveInitialized = false;
     }
 
+    archiveFile.reset();
     std::error_code removeError;
     fs::remove(manifestPath, removeError);
   };
@@ -77,8 +87,8 @@ bool PackageWriter::write(PackageWriteInput &input) {
     return false;
   }
 
-  if (!mz_zip_writer_init_file(&archive, input.outputPath.string().c_str(),
-                               0)) {
+  archiveFile.reset(hrd::openFile(input.outputPath, true));
+  if (!archiveFile || !mz_zip_writer_init_cfile(&archive, archiveFile.get(), 0)) {
     std::cerr << "failed to create package: " << input.outputPath << '\n';
 
     cleanup();
@@ -103,7 +113,7 @@ bool PackageWriter::write(PackageWriteInput &input) {
   }
 
   if (!addFileToArchive(archive, input.objectPath,
-                        input.objectPath.filename().string())) {
+                        hrd::pathUtf8(input.objectPath.filename()))) {
     std::cerr << "failed to add object file to package: " << input.objectPath
               << '\n';
 
@@ -112,7 +122,7 @@ bool PackageWriter::write(PackageWriteInput &input) {
   }
 
   if (!addFileToArchive(archive, input.metaPath,
-                        input.metaPath.filename().string())) {
+                        hrd::pathUtf8(input.metaPath.filename()))) {
     std::cerr << "failed to add metadata to package: " << input.metaPath
               << '\n';
 
@@ -121,14 +131,14 @@ bool PackageWriter::write(PackageWriteInput &input) {
   }
 
   if (!addFileToArchive(archive, input.mirPath,
-                        input.mirPath.filename().string())) {
+                        hrd::pathUtf8(input.mirPath.filename()))) {
     std::cerr << "failed to add MIR to package: " << input.mirPath << '\n';
 
     cleanup();
     return false;
   }
 
-  if (!mz_zip_writer_finalize_archive(&archive)) {
+  if (!mz_zip_writer_finalize_archive(&archive) || std::fflush(archiveFile.get()) != 0) {
     std::cerr << "failed to finalize package: " << input.outputPath << '\n';
 
     cleanup();

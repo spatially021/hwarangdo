@@ -18,10 +18,10 @@ LibraryArtifacts CompilerDriver::makeLibraryArtifacts() const {
   const fs::path libraryRoot = buildRoot / CompilerConfig::LibraryDirectory;
 
   return {
-      objectRoot / (name + std::string(CompilerConfig::ObjectExtension)),
-      objectRoot / (name + std::string(CompilerConfig::MetaExtension)),
-      objectRoot / (name + std::string(CompilerConfig::MIRExtension)),
-      libraryRoot / (name + std::string(CompilerConfig::PackageExtension)),
+      objectRoot / fs::u8path(name + std::string(CompilerConfig::ObjectExtension)),
+      objectRoot / fs::u8path(name + std::string(CompilerConfig::MetaExtension)),
+      objectRoot / fs::u8path(name + std::string(CompilerConfig::MIRExtension)),
+      libraryRoot / fs::u8path(name + std::string(CompilerConfig::PackageExtension)),
   };
 }
 

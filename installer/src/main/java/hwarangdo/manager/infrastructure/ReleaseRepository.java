@@ -6,6 +6,9 @@ import java.net.URI;
 import java.util.*;
 
 public final class ReleaseRepository {
+  public static final URI DEFAULT_BASE =
+      URI.create("https://raw.githubusercontent.com/spatially021/hwarangdo/release-index/");
+
   private final URI base;
   private final Platform platform;
   private final Artifacts artifacts;
@@ -35,7 +38,11 @@ public final class ReleaseRepository {
     var t = TomlCodec.parse(artifacts.metadata(uri));
     if (!version.equals(TomlCodec.required(t, "version")))
       throw new IOException("Release identity mismatch");
-    var p = TomlCodec.table(TomlCodec.table(t, "artifacts"), platform.key());
+    var platforms = TomlCodec.table(t, "artifacts");
+    if (!platforms.contains(platform.key())) {
+      throw new IOException("Release " + version + " has no package for " + platform.key());
+    }
+    var p = TomlCodec.table(platforms, platform.key());
     Map<PackageId.Type, PackageManifest> packages = new EnumMap<>(PackageId.Type.class);
     for (var type : PackageId.Type.values())
       packages.put(

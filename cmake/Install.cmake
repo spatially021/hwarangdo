@@ -62,6 +62,11 @@ if(NOT DEFINED HRD_TARGET_NAME)
     )
 endif()
 
+# The runtime is built with the host compiler; a triple does not cross-compile it.
+set(HRD_SDK_TARGET "${HRD_TARGET_NAME}" CACHE STRING "SDK runtime target triple")
+if(NOT HRD_SDK_TARGET STREQUAL HRD_TARGET_NAME)
+    message(FATAL_ERROR "SDK target ${HRD_SDK_TARGET} differs from runtime ABI ${HRD_TARGET_NAME}. A windows-gnu SDK requires a separately compiled GNU runtime, not a renamed MSVC library.")
+endif()
 message(STATUS "HwarangDo SDK target: ${HRD_TARGET_NAME}")
 
 # ============================================================
@@ -92,7 +97,7 @@ set(
 # Runtime Library Filename
 # ============================================================
 
-if(WIN32)
+if(MSVC)
     set(HRD_RUNTIME_LIBRARY_NAME "hrd_runtime.lib")
 else()
     set(HRD_RUNTIME_LIBRARY_NAME "libhrd_runtime.a")
@@ -101,6 +106,16 @@ endif()
 # ============================================================
 # SDK Manifest Generation
 # ============================================================
+
+set(HRD_DISTRIBUTION_VERSION "" CACHE STRING "Exact release package version (defaults to project version)")
+if(HRD_DISTRIBUTION_VERSION STREQUAL "")
+    set(HRD_SDK_VERSION "${PROJECT_VERSION}")
+else()
+    if(NOT HRD_DISTRIBUTION_VERSION MATCHES "^[0-9][A-Za-z0-9._+-]*$")
+        message(FATAL_ERROR "Invalid HRD_DISTRIBUTION_VERSION")
+    endif()
+    set(HRD_SDK_VERSION "${HRD_DISTRIBUTION_VERSION}")
+endif()
 
 configure_file(
     ${PROJECT_SOURCE_DIR}/cmake/sdk.json.in

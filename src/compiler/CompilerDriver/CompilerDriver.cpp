@@ -15,6 +15,8 @@
 #include "hrd/compiler/CompilerLinker.h"
 #include "hrd/compiler/CompilerSDK.h"
 #include "hrd/compiler/LinkInput.h"
+#include "hrd/util/PlatformPath.h"
+#include <llvm/TargetParser/Triple.h>
 #include "hrd/diagnostic/DiagnosticEngine.h"
 #include "hrd/diagnostic/DiagnosticRenderer.h"
 #include <cstddef>
@@ -71,7 +73,7 @@ int CompilerDriver::run(int argc, char **argv) {
     if (!loadInput(argc, argv)) {
       return 1;
     }
-  } catch (std::runtime_error &e) {
+  } catch (std::runtime_error &) {
 #if HRD_DEBUG
     cout << Color::RED << "error occur while input process\n" << Color::RESET;
 #endif
@@ -159,12 +161,12 @@ int CompilerDriver::run(int argc, char **argv) {
     return 1;
   }
   const auto objectPath =
-      projectInput.rootPath / "build" / "obj" / (moduleName + ".o");
+      projectInput.rootPath / "build" / "obj" / fs::u8path(moduleName + ".o");
 
   const auto metaPath =
-      projectInput.rootPath / "build" / "obj" / (moduleName + ".hmeta");
+      projectInput.rootPath / "build" / "obj" / fs::u8path(moduleName + ".hmeta");
   const auto mirPath =
-      projectInput.rootPath / "build" / "obj" / (moduleName + ".hmir");
+      projectInput.rootPath / "build" / "obj" / fs::u8path(moduleName + ".hmir");
 
   printStage(current++, stageCount, "Code generation");
   if (!runCodegen(objectPath)) {
@@ -200,7 +202,10 @@ int CompilerDriver::run(int argc, char **argv) {
 
     input.input = objectPath;
     input.runtime = storage.sdk.runtime;
-    input.output = projectInput.rootPath / "build" / "bin" / moduleName;
+    input.target = storage.sdk.target;
+    const llvm::Triple target(input.target);
+    input.output = projectInput.rootPath / "build" / "bin" /
+                   fs::u8path(moduleName + (target.isOSWindows() ? ".exe" : ""));
     for (auto &[_, import] : importedModules) {
       input.libraries.push_back(import.objectPath);
     }
@@ -212,7 +217,8 @@ int CompilerDriver::run(int argc, char **argv) {
           continue;
         }
 
-        if (entry.path().extension() != ".o") {
+        const auto extension = entry.path().extension();
+        if (extension != ".o" && !(target.isOSWindows() && extension == ".obj")) {
           continue;
         }
 
@@ -239,11 +245,11 @@ int CompilerDriver::run(int argc, char **argv) {
     }
 
     std::cout << Color::GREEN << "\ndone\n" << Color::RESET;
-    std::cout << "\nExecutable: " << displayPath(input.output).string() << '\n';
+    std::cout << "\nExecutable: " << hrd::pathUtf8(displayPath(input.output)) << '\n';
     printElapsed(buildStart);
   } else {
     std::cout << Color::GREEN << "\ndone\n" << Color::RESET;
-    std::cout << "\nPackage: " << displayPath(artifacts.package).string()
+    std::cout << "\nPackage: " << hrd::pathUtf8(displayPath(artifacts.package))
               << '\n';
     printElapsed(buildStart);
   }

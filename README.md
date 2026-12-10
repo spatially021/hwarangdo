@@ -49,17 +49,41 @@
 
 ### 소스에서 빌드
 
-```bash
+Linux/macOS (Ninja 및 호환 LLVM 개발 SDK 필요):
+
+```sh
 cmake --preset release
 cmake --build --preset release
+cmake --install build/release --prefix build/sdk-release
+```
+
+Windows (MSVC x64 및 LLVM 개발 SDK 필요, [Windows 빌드 안내](docs/WINDOWS-MSVC.md)):
+
+```powershell
+.\build.ps1 release
+cmake --install build/windows-msvc-release --prefix build/sdk-windows-release
 ```
 
 ## 실행
 
-```bash
-./build/release/hwarangdo testProject
+컴파일러는 설치된 SDK prefix의 `bin`에서 실행하며, 프로젝트에는 `hwarangdo.toml`과 `src/`가 필요합니다.
+
+```sh
+./build/sdk-release/bin/hrd build ./testProject
 ```
+
+```powershell
+.\build\sdk-windows-release\bin\hrd.exe build .\testProject
+```
+
+Windows 실행 파일은 `build/bin/<name>.exe`, Linux/macOS에서는 `build/bin/<name>`으로 생성됩니다. 관리자로 설치한 환경에서는 `hrd-manager`가 고정된 LLVM을 선택합니다.
+
+Windows의 실제 라이브러리 및 실행 파일 빌드 회귀 검증: ` .\test\windows-portability-smoke.ps1`.
 
 ## 문서
 
 * 문법 명세: `docs/grammar.md`
+
+## HwarangDo Manager
+
+Windows 개발 릴리스의 Native Installer는 [GitHub Releases](https://github.com/spatially021/hwarangdo/releases)에서 내려받을 수 있습니다. hrd-manager install 명령은 내장된 릴리스 인덱스를 사용합니다. 자세한 사용 및 빌드 규약은 [installer README](installer/README.md)를 참고하세요.

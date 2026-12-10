@@ -67,12 +67,12 @@ bool CompilerDriver::runLexer() {
     Lexer lexer(context);
     try {
       storage.tokenStreams.push_back(lexer.lexing());
-    } catch (std::runtime_error &e) {
+    } catch (std::runtime_error &) {
 #if HRD_DEBUG
       cout << Color::RED << "error occur while lexing\n" << Color::RESET;
 #endif
       return false;
-    } catch (Failure &f) {
+    } catch (Failure &) {
       return false;
     }
   }
@@ -109,7 +109,7 @@ bool CompilerDriver::runParser() {
 #endif
       cout << Color::RESET << e.what() << "\n";
       return false;
-    } catch (Failure &f) {
+    } catch (Failure &) {
       return false;
     }
   }
@@ -139,7 +139,7 @@ bool CompilerDriver::loadLib() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -169,7 +169,7 @@ bool CompilerDriver::loadLib() {
 #endif
       cout << Color::RESET << e.what() << "\n";
       return false;
-    } catch (Failure &f) {
+    } catch (Failure &) {
       return false;
     }
   }
@@ -215,7 +215,7 @@ bool CompilerDriver::runSemantic() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -237,7 +237,7 @@ bool CompilerDriver::runSemantic() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 #if HRD_DEBUG
@@ -251,7 +251,7 @@ bool CompilerDriver::runSemantic() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -263,7 +263,7 @@ bool CompilerDriver::runSemantic() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -284,7 +284,7 @@ bool CompilerDriver::runSemantic() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -299,7 +299,7 @@ bool CompilerDriver::runSemantic() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -320,7 +320,7 @@ bool CompilerDriver::runMeta() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -352,7 +352,7 @@ bool CompilerDriver::runHIR() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -375,7 +375,7 @@ bool CompilerDriver::runHIR() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -397,7 +397,7 @@ bool CompilerDriver::runMIR() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
 
@@ -427,7 +427,7 @@ bool CompilerDriver::runInitCheck() {
 #endif
     cout << Color::RESET << e.what() << "\n";
     return false;
-  } catch (Failure &f) {
+  } catch (Failure &) {
     return false;
   }
   return true;
@@ -458,7 +458,7 @@ bool CompilerDriver::runCodegen(const std::filesystem::path &objectPath) {
       throw std::runtime_error("invalid llvm module");
     }
 
-    if (!codegen.emitObject(objectPath)) {
+    if (!codegen.emitObject(objectPath, storage.sdk.target)) {
       throw std::runtime_error("failed to emit object file");
     }
 

@@ -6,17 +6,73 @@
 #include <sstream>
 
 #include <llvm/Support/JSON.h>
+#include <llvm/TargetParser/Host.h>
+#include <llvm/TargetParser/Triple.h>
+
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 
 namespace fs = std::filesystem;
 
 namespace {
 
 std::optional<fs::path> getExecutablePath() {
-#ifdef __linux__
+
+#if defined(_WIN32)
+
+  std::wstring buffer(260, L'\0');
+
+  while (true) {
+    DWORD length = GetModuleFileNameW(
+        nullptr,
+        buffer.data(),
+        static_cast<DWORD>(buffer.size()));
+
+    if (length == 0) {
+      return std::nullopt;
+    }
+
+    if (length < buffer.size()) {
+      buffer.resize(length);
+      return fs::path(buffer);
+    }
+
+    if (buffer.size() >= 32768) {
+      return std::nullopt;
+    }
+
+    buffer.resize(buffer.size() * 2);
+  }
+
+#elif defined(__linux__)
 
   std::error_code ec;
 
   fs::path path = fs::read_symlink("/proc/self/exe", ec);
+
+  if (ec) {
+    return std::nullopt;
+  }
+
+  return path;
+
+#elif defined(__APPLE__)
+
+  uint32_t size = 0;
+
+  _NSGetExecutablePath(nullptr, &size);
+
+  std::string buffer(size, '\0');
+
+  if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
+    return std::nullopt;
+  }
+
+  std::error_code ec;
+  fs::path path = fs::canonical(fs::path(buffer.c_str()), ec);
 
   if (ec) {
     return std::nullopt;
@@ -104,9 +160,18 @@ std::optional<SDKPaths> SDKLocator::locate() {
   sdk.manifest = manifest;
   sdk.target = target->str();
 
-  sdk.runtime = root / runtimePath->str() / runtimeLibrary->str();
-
-  sdk.include = root / includePath->str();
+  const llvm::Triple sdkTarget(sdk.target);
+  const llvm::Triple host(llvm::sys::getDefaultTargetTriple());
+  const bool sameOS = sdkTarget.getOS() == host.getOS() ||
+                      (sdkTarget.isOSDarwin() && host.isOSDarwin());
+  if (!sameOS || sdkTarget.getArch() != host.getArch() ||
+      sdkTarget.getEnvironment() != host.getEnvironment()) {
+    std::cerr << "error: SDK target does not match compiler host ABI: "
+              << sdk.target << '\n';
+    return std::nullopt;
+  }
+  sdk.runtime = root / fs::u8path(runtimePath->str()) / fs::u8path(runtimeLibrary->str());
+  sdk.include = root / fs::u8path(includePath->str());
   if (!fs::exists(sdk.runtime)) {
     std::cerr << "error: HwarangDo runtime library was not found\n"
               << "path: " << sdk.runtime << '\n';

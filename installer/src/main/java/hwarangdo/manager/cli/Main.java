@@ -40,6 +40,7 @@ public final class Main {
     PlatformAdapter adapter = PlatformAdapter.detect();
     Path root = adapter.defaultRoot();
     String repo = System.getenv("HRD_RELEASE_REPOSITORY");
+    if (repo == null || repo.isBlank()) repo = ReleaseRepository.DEFAULT_BASE.toString();
     String override = System.getenv("HRD_MANAGER_HOME");
     if (override != null) root = Path.of(override);
     while (!args.isEmpty() && args.get(0).startsWith("--")) {
@@ -98,8 +99,6 @@ public final class Main {
       String active = desired.active();
       switch (command) {
         case "install", "update" -> {
-          if (repo == null)
-            throw new IllegalArgumentException("Set HRD_RELEASE_REPOSITORY or --repository URI");
           var repository = new ReleaseRepository(URI.create(repo), adapter.platform(), artifacts);
           String v = args.isEmpty() ? repository.latest() : args.get(0);
           var release = repository.release(v);
@@ -186,6 +185,7 @@ public final class Main {
         "hrd-manager [--root DIR] [--repository URI/] install|update [VERSION]\n"
             + "  repair | uninstall [VERSION] | status | doctor | list | use VERSION | clean |"
             + " bootstrap | path | register-path | unregister-path\n"
-            + "  run [HRD arguments] | self-update (unsupported)");
+            + "  run [HRD arguments] | self-update (unsupported)\n"
+            + "Default release repository: " + ReleaseRepository.DEFAULT_BASE);
   }
 }

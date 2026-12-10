@@ -1,5 +1,8 @@
 #include "hrd/IR/llvmIR/llvmCodegen.h"
+#include "hrd/util/PlatformPath.h"
 #include <llvm/IR/LegacyPassManager.h>
+#include <llvm/IR/Comdat.h>
+#include <llvm/IR/GlobalObject.h>
 #include <llvm/MC/TargetRegistry.h>
 #include <llvm/Support/CodeGen.h>
 #include <llvm/Support/FileSystem.h>
@@ -8,13 +11,24 @@
 #include <llvm/Target/TargetOptions.h>
 #include <llvm/TargetParser/Host.h>
 
-bool llvmCodegen::emitObject(const std::filesystem::path &outputPath) {
-
-  const std::string targetTripleStr = llvm::sys::getDefaultTargetTriple();
-
+bool llvmCodegen::emitObject(const std::filesystem::path &outputPath,
+                             const std::string &targetTripleStr) {
   const llvm::Triple targetTriple(targetTripleStr);
 
   llvmModule->setTargetTriple(targetTriple);
+
+  // COFF weak externals cannot merge independent ODR definitions whose
+  // fallback symbols differ. Give every ODR definition its own COMDAT group
+  // so the Windows linker can coalesce vtables and generic instantiations.
+  if (targetTriple.isOSBinFormatCOFF()) {
+    for (auto &object : llvmModule->global_objects()) {
+      if (!object.isDeclaration() && object.hasLinkOnceODRLinkage()) {
+        auto *group = llvmModule->getOrInsertComdat(object.getName());
+        group->setSelectionKind(llvm::Comdat::Any);
+        object.setComdat(group);
+      }
+    }
+  }
 
   std::string error;
 
@@ -50,7 +64,7 @@ bool llvmCodegen::emitObject(const std::filesystem::path &outputPath) {
     }
   }
 
-  llvm::raw_fd_ostream output(outputPath.string(), ec, llvm::sys::fs::OF_None);
+  llvm::raw_fd_ostream output(hrd::pathUtf8(outputPath), ec, llvm::sys::fs::OF_None);
 
   if (ec) {
     throw std::runtime_error("failed to open object output: " + ec.message());

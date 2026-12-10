@@ -14,4 +14,4 @@ dependencies {
 }
 application { mainClass = 'hwarangdo.manager.cli.Main'; applicationName = 'hrd-manager' }
 test { useJUnitPlatform() }
-graalvmNative { binaries { main { imageName = 'hrd-manager'; mainClass = application.mainClass.get() } } }
+graalvmNative { binaries { main { imageName = 'hrd-manager'; mainClass = application.mainClass.get(); buildArgs.add('-march=compatibility') } } }

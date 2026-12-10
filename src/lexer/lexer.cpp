@@ -8,7 +8,6 @@
 #include "hrd/diagnostic/DiagnosticCode.hpp"
 #include "hrd/util/Error.h"
 #include <cctype>
-#include <sys/types.h>
 #include <utility>
 #include <vector>
 

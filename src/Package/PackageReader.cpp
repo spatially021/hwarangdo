@@ -1,5 +1,7 @@
 #include "hrd/Package/PackageReader.h"
 #include "hrd/compiler/LibInfo.h"
+#include "hrd/util/PlatformPath.h"
+#include <memory>
 
 #include <cstring>
 #include <iostream>
@@ -27,7 +29,10 @@ bool PackageReader::open(const fs::path &path) {
 
   archive = {};
 
-  if (!mz_zip_reader_init_file(&archive, path.string().c_str(), 0)) {
+  archiveFile = hrd::openFile(path, false);
+  if (!archiveFile || !mz_zip_reader_init_cfile(&archive, archiveFile, 0, 0)) {
+    if (archiveFile) std::fclose(archiveFile);
+    archiveFile = nullptr;
     std::cerr << "failed to open package: " << path << '\n';
     return false;
   }
@@ -44,6 +49,8 @@ void PackageReader::close() {
   }
 
   mz_zip_reader_end(&archive);
+  std::fclose(archiveFile);
+  archiveFile = nullptr;
 
   archive = {};
   packagePath.clear();
@@ -228,8 +235,11 @@ bool PackageReader::extractObject(const std::string &moduleName,
     return false;
   }
 
-  if (!mz_zip_reader_extract_file_to_file(&archive, entryName.c_str(),
-                                          outputPath.string().c_str(), 0)) {
+  std::unique_ptr<std::FILE, decltype(&std::fclose)> output(
+      hrd::openFile(outputPath, true), &std::fclose);
+  if (!output || !mz_zip_reader_extract_file_to_cfile(&archive, entryName.c_str(),
+                                                      output.get(), 0) ||
+      std::fflush(output.get()) != 0) {
     std::cerr << "failed to extract object file: " << entryName << '\n';
     return false;
   }

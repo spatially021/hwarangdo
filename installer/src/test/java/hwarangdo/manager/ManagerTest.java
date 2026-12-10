@@ -258,6 +258,9 @@ class ManagerTest {
         pb.environment()
             .get("PATH")
             .startsWith(llvm.resolve("bin").toString() + File.pathSeparator));
+    assertEquals(
+        llvm.resolve("bin").resolve(platform.platform().executable("clang++")).toAbsolutePath().toString(),
+        pb.environment().get("HRD_CLANGXX"));
     String original = System.getProperty("user.home");
     Path fakeHome = Files.createDirectory(temp.resolve("fake-user"));
     Path profile = Files.writeString(fakeHome.resolve(".profile"), "# user settings\n");

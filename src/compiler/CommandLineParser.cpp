@@ -28,7 +28,7 @@ LPresult CommandLineParser::parse(int argc, char **argv) {
   }
 
   if (argc >= 3) {
-    invocation.projectRoot = std::filesystem::path(argv[2]).lexically_normal();
+    invocation.projectRoot = std::filesystem::u8path(argv[2]).lexically_normal();
   } else {
     invocation.projectRoot = std::filesystem::current_path().lexically_normal();
   }

@@ -975,12 +975,14 @@ void MIRSerializer::write(std::ostream &out, const MIRProgram &program,
     writeFunction(out, *function, adapter);
   }
 }
-void MIRSerializer::writeFile(const std::string &path,
+void MIRSerializer::writeFile(const std::filesystem::path &path,
                               const MIRProgram &program,
                               const MIRSerializationAdapter &adapter) {
   std::ofstream out(path, std::ios::binary);
   if (!out) {
-    fail("cannot open output file: " + path);
+    const auto utf8Path = path.u8string();
+    fail("cannot open output file: " +
+         std::string(utf8Path.begin(), utf8Path.end()));
   }
   write(out, program, adapter);
 }
@@ -1006,11 +1008,13 @@ MIRDeserializer::read(std::istream &in,
   return program;
 }
 std::unique_ptr<MIRProgram>
-MIRDeserializer::readFile(const std::string &path,
+MIRDeserializer::readFile(const std::filesystem::path &path,
                           const MIRSerializationAdapter &adapter) {
   std::ifstream in(path, std::ios::binary);
   if (!in) {
-    fail("cannot open input file: " + path);
+    const auto utf8Path = path.u8string();
+    fail("cannot open input file: " +
+         std::string(utf8Path.begin(), utf8Path.end()));
   }
   return read(in, adapter);
 }

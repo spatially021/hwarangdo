@@ -1,3 +1,5 @@
+#include "hrd/util/PlatformPath.h"
+#include <sstream>
 #include "hrd/Package/PackageReader.h"
 #ifndef NDEBUG
 #define HRD_DEBUG 1
@@ -36,7 +38,7 @@ bool CompilerDriver::writeMeta(const std::filesystem::path &metaPath) {
   std::ofstream metaOut(metaPath);
 
   if (!metaOut) {
-    Error::internal("failed to open metadata output: " + metaPath.string());
+    Error::internal("failed to open metadata output: " + hrd::pathUtf8(metaPath));
   }
   MetaWriter writer = MetaWriter();
   try {
@@ -51,13 +53,15 @@ bool CompilerDriver::writeMeta(const std::filesystem::path &metaPath) {
   return true;
 }
 
+
 bool CompilerDriver::writeMIR(const std::filesystem::path &mirPath) {
   fs::create_directories(mirPath.parent_path());
 
   try {
     auto adapter = makeMIRSerializationAdapter(storage.table);
 
-    MIRSerializer::writeFile(mirPath, *storage.mirProgram, adapter.adapter);
+    MIRSerializer::writeFile(mirPath, *storage.mirProgram,
+                             adapter.adapter);
   } catch (const std::runtime_error &e) {
     std::cerr << e.what() << '\n';
     return false;
@@ -74,7 +78,7 @@ void CompilerDriver::readMeta(const std::filesystem::path &libPath) {
   }
 
   if (!fs::is_directory(libPath)) {
-    Error::internal("library path is not a directory: " + libPath.string());
+    Error::internal("library path is not a directory: " + hrd::pathUtf8(libPath));
   }
 
   const fs::path tempRoot =
@@ -94,13 +98,13 @@ void CompilerDriver::readMeta(const std::filesystem::path &libPath) {
     PackageReader package = PackageReader(dependencies);
 
     if (!package.open(entry.path())) {
-      Error::meta(entry.path().string(), "failed to open package");
+      Error::meta(hrd::pathUtf8(entry.path()), "failed to open package");
     }
 
     auto manifest = package.readManifest();
 
     if (!manifest) {
-      Error::meta(entry.path().string(), "failed to read package manifest");
+      Error::meta(hrd::pathUtf8(entry.path()), "failed to read package manifest");
     }
 
     const std::string &moduleName = manifest->package.name;
@@ -108,7 +112,7 @@ void CompilerDriver::readMeta(const std::filesystem::path &libPath) {
     auto metaData = package.readMeta(moduleName);
 
     if (!metaData) {
-      Error::meta(entry.path().string(),
+      Error::meta(hrd::pathUtf8(entry.path()),
                   "metadata not found in package: " + moduleName);
     }
 
@@ -133,7 +137,7 @@ void CompilerDriver::readMeta(const std::filesystem::path &libPath) {
     // 같은 package를 나타내므로 반드시 일치해야 한다.
     //
     if (result.moduleName != moduleName) {
-      Error::meta(entry.path().string(),
+      Error::meta(hrd::pathUtf8(entry.path()),
                   "package name and metadata module name do not match");
     }
 
@@ -141,11 +145,11 @@ void CompilerDriver::readMeta(const std::filesystem::path &libPath) {
     // Object만 linker 때문에 실제 파일로 추출한다.
     //
     const fs::path objectPath =
-        tempRoot / (manifest->package.developer + "_" + manifest->package.name +
+        tempRoot / fs::u8path(manifest->package.developer + "_" + manifest->package.name +
                     "_" + manifest->package.version + ".o");
 
     if (!package.extractObject(moduleName, objectPath)) {
-      Error::meta(entry.path().string(),
+      Error::meta(hrd::pathUtf8(entry.path()),
                   "failed to extract object file for module: " + moduleName);
     }
 
@@ -156,7 +160,7 @@ void CompilerDriver::readMeta(const std::filesystem::path &libPath) {
                        manifest->package.version});
 
     if (!inserted) {
-      Error::meta(entry.path().string(),
+      Error::meta(hrd::pathUtf8(entry.path()),
                   "duplicated metadata module: " + result.moduleName);
     }
 
@@ -186,7 +190,7 @@ bool CompilerDriver::loadMIR() {
 
       if (!package.open(loaded.packagePath)) {
         throw std::runtime_error("failed to open package: " +
-                                 loaded.packagePath.string());
+                                 hrd::pathUtf8(loaded.packagePath));
       }
 
       const std::string &moduleName = loaded.manifest.package.name;
@@ -195,7 +199,7 @@ bool CompilerDriver::loadMIR() {
 
       if (!mirData) {
         throw std::runtime_error("MIR not found in package: " +
-                                 loaded.packagePath.string());
+                                 hrd::pathUtf8(loaded.packagePath));
       }
 
       const std::string buffer(reinterpret_cast<const char *>(mirData->data()),

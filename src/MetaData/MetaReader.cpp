@@ -1,3 +1,4 @@
+#include "hrd/util/PlatformPath.h"
 #include "hrd/MetaData/MetaReader.h"
 #include "hrd/util/Error.h"
 
@@ -199,7 +200,7 @@ void MetaReader::tokenize(std::string_view source) {
       }
 
       if (!closed) {
-        Error::meta(path.string(), tokenLine, tokenColumn,
+        Error::meta(hrd::pathUtf8(path), tokenLine, tokenColumn,
                     "unterminated metadata string literal");
       }
 
@@ -258,7 +259,7 @@ void MetaReader::tokenize(std::string_view source) {
       }
 
       if (!closed) {
-        Error::meta(path.string(), tokenLine, tokenColumn,
+        Error::meta(hrd::pathUtf8(path), tokenLine, tokenColumn,
                     "unterminated metadata char literal");
       }
 
@@ -356,14 +357,14 @@ void MetaReader::tokenize(std::string_view source) {
         continue;
       }
 
-      Error::meta(path.string(), tokenLine, tokenColumn,
+      Error::meta(hrd::pathUtf8(path), tokenLine, tokenColumn,
                   "unexpected '-' in metadata");
 
     default:
       break;
     }
 
-    Error::meta(path.string(), tokenLine, tokenColumn,
+    Error::meta(hrd::pathUtf8(path), tokenLine, tokenColumn,
                 std::string("unexpected character in metadata: '") + c + "'");
   }
 
@@ -875,7 +876,7 @@ ResolvedLit MetaReader::readLiteral() {
                                           llvm::APFloat::rmNearestTiesToEven);
 
     if (!status) {
-      Error::meta(path.string(), previous().line, previous().column,
+      Error::meta(hrd::pathUtf8(path), previous().line, previous().column,
                   "failed to parse floating-point literal");
     }
     result.value = FloatPayload(std::move(value));
@@ -1058,7 +1059,7 @@ MetaReader::expectIdentifier(std::string_view message) {
 
 [[noreturn]]
 void MetaReader::fail(const Token &token, std::string_view message) const {
-  Error::meta(path.string(), token.line, token.column, std::string(message));
+  Error::meta(hrd::pathUtf8(path), token.line, token.column, std::string(message));
 }
 
 [[noreturn]]

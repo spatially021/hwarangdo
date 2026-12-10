@@ -3,6 +3,7 @@
 #include "hrd/compiler/CompilerStruct.h"
 
 #include <cstddef>
+#include <cstdio>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -46,6 +47,7 @@ private:
   std::unordered_set<LibInfo, LibInfoHash> &dependencies;
 
   mutable mz_zip_archive archive{};
+  std::FILE *archiveFile = nullptr;
   fs::path packagePath;
   bool opened = false;
 };

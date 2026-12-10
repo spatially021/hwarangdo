@@ -1,0 +1,20 @@
+schema = 1
+version = "0.0.1-dev.1"
+
+[artifacts.windows-x86_64.compiler]
+version = "0.0.1-dev.1"
+url = "https://github.com/spatially021/hwarangdo/releases/download/v0.0.1-dev.1/hrd-compiler-0.0.1-dev.1-windows-x86_64.zip"
+sha256 = "9d9df7cac4f155febe803690044a933564ee0554dfe94863c7e945fd95571f4a"
+format = "zip"
+
+[artifacts.windows-x86_64.sdk]
+version = "0.0.1-dev.1"
+url = "https://github.com/spatially021/hwarangdo/releases/download/v0.0.1-dev.1/hrd-sdk-0.0.1-dev.1-windows-x86_64.zip"
+sha256 = "74a31b63d1b55eda12792daceb09864c8f6a20095f85c47dc38cc213fa7781bc"
+format = "zip"
+
+[artifacts.windows-x86_64.llvm]
+version = "21.1.8"
+url = "https://github.com/spatially021/hwarangdo/releases/download/v0.0.1-dev.1/hrd-llvm-21.1.8-windows-x86_64.zip"
+sha256 = "a6c0110b8bb75ff92b876c447b757f6dca9b204e35617803a3cab6b326ddd952"
+format = "zip"
